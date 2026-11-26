@@ -65,7 +65,7 @@ const weekSessions = [
     pending_request: { id: 9, kind: 'CANCEL', reason: 'Ill' },
     student: { id: 2, name: 'Grace Chirwa', student_number: 'STU-2' },
   }),
-  makeSession({ id: 4, date: '2026-11-22', display_status: 'MOVED', status: 'CANCELLED' }),
+  makeSession({ id: 4, date: '2026-11-22', was_moved: true }),
 ]
 
 beforeEach(() => {

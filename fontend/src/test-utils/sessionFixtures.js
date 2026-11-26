@@ -27,8 +27,7 @@ export function makeSession(overrides = {}) {
     planned_topic_names: [],
     logged_by_name: null,
     logged_at: null,
-    moved_from: null,
-    moved_to: null,
+    was_moved: false,
     pending_request: null,
     latest_request: null,
     ...overrides,
@@ -43,7 +42,6 @@ export function makeSessionDetail(overrides = {}) {
       { id: 11, number: '1.1', name: 'Forces', chapter: 'Motion', covered_before: true },
       { id: 12, number: '1.2', name: 'Energy', chapter: 'Motion', covered_before: false },
     ],
-    moved_from_detail: null,
     ...overrides,
   })
 }

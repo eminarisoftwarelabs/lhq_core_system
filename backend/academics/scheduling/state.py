@@ -4,8 +4,9 @@ are stored; the rest are worked out from the clock:
 - UNLOGGED: SCHEDULED, ended, and still inside the 24 hour log window.
 - MISSED:   SCHEDULED, and the window has closed. Counts as Not held (no
             pay, not used) until an admin logs it.
-- MOVED:    CANCELLED because it was moved; a one-off session with
-            moved_from pointing here holds the new time."""
+
+A move edits the session in place, so it has no status of its own; the
+API's was_moved (the session has a MOVE event) marks it."""
 
 from academics.models import SessionStatus
 
@@ -14,9 +15,8 @@ from . import times
 UPCOMING = 'SCHEDULED'
 UNLOGGED = 'UNLOGGED'
 MISSED = 'MISSED'
-MOVED = 'MOVED'
 
-DISPLAY_STATUSES = [UPCOMING, UNLOGGED, MISSED, SessionStatus.HELD, SessionStatus.NOT_HELD, SessionStatus.CANCELLED, MOVED]
+DISPLAY_STATUSES = [UPCOMING, UNLOGGED, MISSED, SessionStatus.HELD, SessionStatus.NOT_HELD, SessionStatus.CANCELLED]
 
 
 def is_locked(session, moment=None):
@@ -46,14 +46,9 @@ def counts_towards_plan(session, moment=None):
     return session.status == SessionStatus.SCHEDULED and not is_locked(session, moment)
 
 
-def display_status(session, moment=None, moved_away=None):
-    """One of DISPLAY_STATUSES. `moved_away` says whether a later session
-    has moved_from=this one; pass it when known to save a query."""
+def display_status(session, moment=None):
+    """One of DISPLAY_STATUSES."""
     moment = moment or times.now()
-    if session.status == SessionStatus.CANCELLED:
-        if moved_away is None:
-            moved_away = session.moved_to.exists()
-        return MOVED if moved_away else SessionStatus.CANCELLED
     if session.status != SessionStatus.SCHEDULED:
         return session.status
     if moment < times.session_end(session):

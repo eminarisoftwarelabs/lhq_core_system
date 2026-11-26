@@ -9,7 +9,7 @@ from academics.models import Session, SessionStatus
 from accounts.models import Role
 from core.models import Notification
 
-from .scheduling_helpers import MONDAY, WEDNESDAY, at, book, slot, student, subject_with_topics, tutor, user
+from .scheduling_helpers import MONDAY, TUESDAY, WEDNESDAY, at, book, slot, student, subject_with_topics, tutor, user
 
 
 class ApiBase(APITestCase):
@@ -47,6 +47,10 @@ class StudentSubjectApiTests(ApiBase):
             self.assertEqual([s['weekday'] for s in resp.data['slots']], [0, 3])
             self.assertEqual(resp.data['progress']['topics_total'], 4)
             self.assertEqual(resp.data['progress']['remaining'], 24)
+            # All 24 exist at once, from Thu 19 Nov (Mon 16 is past); the
+            # 24th, Mon 8 Feb, is the expected end.
+            self.assertEqual(Session.objects.filter(student_subject_id=resp.data['id']).count(), 24)
+            self.assertEqual(resp.data['progress']['expected_end_date'], date(2027, 2, 8))
 
             week = self.client.get('/api/sessions/?from=2026-11-23&to=2026-11-29')
             self.assertEqual(week.status_code, 200)
@@ -69,8 +73,25 @@ class StudentSubjectApiTests(ApiBase):
             self.assertEqual(resp.data['code'], 'BOOKING_CONFLICT')
             self.assertTrue(resp.data['can_override'])
             self.assertEqual(resp.data['warnings'][0]['code'], 'CLASH')
-            self.assertIn('Mr Banda already teaches IGCSE Physics (Takondwa Banda) on Monday 16:00 to 17:00.', resp.data['detail'])
+            self.assertIn(
+                'Mr Banda already teaches IGCSE Physics (Takondwa Banda) on Monday 23 November 16:00 to 17:00 and on 11 more dates.',
+                resp.data['detail'],
+            )
+            self.assertEqual(len(resp.data['warnings'][0]['items']), 12)
             resp = self.create(subject=other_subject.pk, slots=[slot(0, '16:30', '17:30')], allow_clash=True)
+            self.assertEqual(resp.status_code, 201)
+
+    def test_student_clash_with_another_tutor_is_a_409_and_staff_can_override(self):
+        self.as_(self.admin)
+        with at(WEDNESDAY):
+            self.create()
+            maths = subject_with_topics('Mathematics', teachers=[self.other])
+            resp = self.create(subject=maths.pk, tutor=self.other.pk, slots=[slot(3, '15:30', '16:30')])
+            self.assertEqual(resp.status_code, 409)
+            self.assertEqual([w['code'] for w in resp.data['warnings']], ['STUDENT_CLASH'])
+            self.assertIn('Takondwa Banda already has IGCSE Physics with Mr Banda on Thursday 19 November', resp.data['detail'])
+            self.assertEqual(resp.data['warnings'][0]['items'][0]['tutor_name'], 'Mr Banda')
+            resp = self.create(subject=maths.pk, tutor=self.other.pk, slots=[slot(3, '15:30', '16:30')], allow_clash=True)
             self.assertEqual(resp.status_code, 201)
 
     def test_tutor_cannot_create_and_sees_only_their_own(self):
@@ -208,9 +229,10 @@ class SessionApiTests(ApiBase):
             self.assertEqual(resp.data['status'], 'APPROVED')
 
             week = self.client.get('/api/sessions/?from=2026-11-23&to=2026-11-29').data
-        by_date = {(s['date'], s['display_status']) for s in week}
-        self.assertIn(('2026-11-23', 'MOVED'), by_date)
-        self.assertIn(('2026-11-24', 'SCHEDULED'), by_date)
+        by_date = {(s['date'], s['display_status'], s['was_moved']) for s in week}
+        # Moved in place: nothing left on the 23rd, the same session on the 24th.
+        self.assertEqual(by_date, {('2026-11-24', 'SCHEDULED', True)})
+        self.assertEqual([s['id'] for s in week if s['date'] == '2026-11-24'], [target.pk])
 
     def test_tutor_clashing_move_is_409_without_override(self):
         with at(WEDNESDAY):
@@ -248,7 +270,16 @@ class SessionApiTests(ApiBase):
                 format='json',
             )
             self.assertEqual(resp.status_code, 201, resp.data)
-            self.assertEqual(resp.data['moved_from_detail']['id'], future[0].pk)
+            self.assertEqual((resp.data['id'], resp.data['date'], resp.data['was_moved']), (future[0].pk, '2026-11-25', True))
+            self.assertEqual(resp.data['events'][-1]['action'], 'MOVE')
+            # Same date and start, new end: the old design answered 500.
+            resp = self.client.post(
+                f'/api/sessions/{future[0].pk}/move/',
+                {'new_date': '2026-11-25', 'new_start_time': '09:00', 'new_end_time': '10:30', 'reason': 'Longer'},
+                format='json',
+            )
+            self.assertEqual(resp.status_code, 201, resp.data)
+            self.assertEqual(resp.data['end_time'], '10:30')
             resp = self.client.post(f'/api/sessions/{future[1].pk}/cancel/', {'reason': 'Holiday'}, format='json')
             self.assertEqual(resp.data['status'], 'CANCELLED')
         self.as_(self.tutor.user)
@@ -276,18 +307,30 @@ class TutorEndpointsTests(ApiBase):
 
 
 class CommandTests(TestCase):
-    def test_generate_and_remind_commands(self):
+    def test_rebalance_and_remind_commands(self):
         admin = user(Role.ADMIN)
         t = tutor()
         with at(MONDAY, time(9)):
-            ss = book(admin, t, planned=20)
-        Session.objects.filter(student_subject=ss, date__gt=MONDAY).delete()
+            ss = book(admin, t, planned=3)  # 16, 23, 30 Nov
         out = StringIO()
         with at(MONDAY, time(20)):
-            call_command('generate_sessions', '--weeks', '2', stdout=out)
-            self.assertIn('Created 2 session(s)', out.getvalue())
             call_command('remind_unlogged_sessions', stdout=out)
             call_command('remind_unlogged_sessions', stdout=out)
+            call_command('rebalance_sessions', stdout=out)
         self.assertIn('Reminded 1 tutor(s).', out.getvalue())
+        self.assertIn('Added 0 session(s).', out.getvalue())
         self.assertEqual(Notification.objects.filter(recipient=t.user).count(), 1)
-        self.assertEqual(ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 3)
+        # Monday's log window closes Tuesday 17:00: one replacement, once.
+        out = StringIO()
+        with at(TUESDAY, time(18)):
+            call_command('rebalance_sessions', stdout=out)
+            call_command('rebalance_sessions', stdout=out)
+        self.assertIn('Added 1 session(s).', out.getvalue())
+        self.assertEqual(ss.sessions.count(), 4)
+        self.assertEqual(ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 4)
+
+    def test_generate_sessions_is_gone(self):
+        from django.core.management import get_commands
+
+        self.assertNotIn('generate_sessions', get_commands())
+        self.assertIn('rebalance_sessions', get_commands())

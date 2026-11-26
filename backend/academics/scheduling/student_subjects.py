@@ -1,6 +1,15 @@
 """Creating and changing student subjects and their weekly slots (staff
-only), and ending them. Every change regenerates the affected future
-sessions; past and logged sessions are never touched."""
+only), and ending them.
+
+All of a student subject's sessions are created when it is created. A
+change to the weekly pattern (slots or start date) clears the future
+pattern sessions nobody has touched and lays them out again; past,
+logged, cancelled and moved sessions are never touched. Every change
+ends with rebalance, so the counting sessions always equal the plan.
+
+Staff pattern changes clash-check the sessions they create, against the
+tutor's and the student's other sessions: a clash raises BookingConflict
+(the transaction rolls back) unless allow_clash."""
 
 from datetime import time
 
@@ -16,7 +25,7 @@ from academics.models import (
 )
 from accounts.models import TutorSubject
 
-from . import clashes, generation, times
+from . import clashes, rebalance, times
 
 MAX_PLANNED_SESSIONS = 1000
 MAX_ADD_SESSIONS = 200
@@ -114,19 +123,25 @@ def require_no_other_active(student, subject, exclude=None):
         )
 
 
-def _slot_warnings(tutor, slots, from_date, exclude_ss=None, exclude_slot=None):
-    warnings = []
-    for slot in slots:
-        warnings += clashes.slot_warnings(
-            tutor,
-            slot['weekday'],
-            slot['start_time'],
-            slot['end_time'],
-            exclude_slot=exclude_slot,
-            from_date=from_date,
-            exclude_student_subject=exclude_ss,
-        )
-    return warnings
+def _slot_patterns(slots):
+    return [(s['weekday'], s['start_time'], s['end_time']) for s in slots]
+
+
+def _own_slots(ss):
+    return [{'weekday': s.weekday, 'start_time': s.start_time, 'end_time': s.end_time} for s in ss.slots.all()]
+
+
+def _rebuild(ss, allow_clash, hours_for):
+    """Clears the future pattern sessions, lays them out again, and
+    clash-checks what was created. `hours_for`: the slots to check
+    against working hours. Returns the warnings that were overridden;
+    raises BookingConflict (rolling the caller's transaction back) if
+    there are any and allow_clash is False."""
+    rebalance.clear_pattern(ss)
+    created = rebalance.rebalance(ss, rebuild=True, avoid_clashes=False)
+    warnings = clashes.hours_warnings(ss.tutor, _slot_patterns(hours_for))
+    warnings = clashes.sessions_warnings(ss.tutor, ss.student, created, exclude_student_subject=ss) + warnings
+    return clashes.enforce(warnings, allow_clash)
 
 
 # -- student subjects ------------------------------------------------------------------
@@ -147,8 +162,9 @@ def create_student_subject(
     slots=(),
     allow_clash=False,
 ):
-    """Creates the student subject and its weekly slots, then generates
-    its sessions. Returns (student_subject, warnings overridden)."""
+    """Creates the student subject, its weekly slots and all its sessions
+    (from start_date, never in the past). Every created date is
+    clash-checked. Returns (student_subject, warnings overridden)."""
     require_staff(actor)
     validate_planned(planned_sessions)
     validate_minutes(session_minutes)
@@ -157,7 +173,6 @@ def create_student_subject(
     topics = validate_topics(subject, topic_ids)
     slots = [normalise_slot(s) for s in slots]
     check_own_overlaps(slots)
-    warnings = clashes.enforce(_slot_warnings(tutor, slots, start_date), allow_clash)
 
     ss = StudentSubject.objects.create(
         student=student,
@@ -171,7 +186,7 @@ def create_student_subject(
     )
     ss.topics.set(topics)
     TimetableSlot.objects.bulk_create([TimetableSlot(student_subject=ss, **s) for s in slots])
-    generation.regenerate(ss)
+    warnings = _rebuild(ss, allow_clash, slots)
     return ss, warnings
 
 
@@ -198,7 +213,7 @@ def update_student_subject(ss, actor, changes, allow_clash=False):
         ss.status = StudentSubjectStatus.CANCELLED
         ss.save(update_fields=['status'])
         # Nothing ahead of now happens any more, one-offs included.
-        ss.sessions.filter(generation.future_q(times.now()), status=SessionStatus.SCHEDULED).delete()
+        ss.sessions.filter(rebalance.future_q(times.now()), status=SessionStatus.SCHEDULED).delete()
         return warnings
 
     if ss.status != StudentSubjectStatus.ACTIVE:
@@ -237,10 +252,12 @@ def update_student_subject(ss, actor, changes, allow_clash=False):
                 }
             )
         require_teaches(tutor, ss.subject)
-        slots = [
-            {'weekday': s.weekday, 'start_time': s.start_time, 'end_time': s.end_time} for s in ss.slots.all()
-        ]
-        warnings = clashes.enforce(_slot_warnings(tutor, slots, ss.start_date, exclude_ss=ss), allow_clash)
+        # The sessions stay where they are; only who teaches them changes.
+        # The student is unchanged, so only the new tutor's time is checked.
+        upcoming = list(ss.sessions.filter(status=SessionStatus.SCHEDULED))
+        warnings = clashes.sessions_warnings(tutor, ss.student, upcoming, exclude_student_subject=ss, check_student=False)
+        warnings += clashes.hours_warnings(tutor, _slot_patterns(_own_slots(ss)))
+        warnings = clashes.enforce(warnings, allow_clash)
         ss.tutor = tutor
         fields.append('tutor')
         # Pending requests were the old tutor's; they no longer apply.
@@ -254,8 +271,10 @@ def update_student_subject(ss, actor, changes, allow_clash=False):
     if 'topic_ids' in changes:
         ss.topics.set(validate_topics(ss.subject, changes['topic_ids']))
     if pattern_changed:
-        generation.clear_future(ss)
-    generation.regenerate(ss)
+        warnings = warnings + _rebuild(ss, allow_clash, _own_slots(ss))
+    else:
+        # planned_sessions may have changed: add at the end or trim it.
+        rebalance.rebalance(ss)
     return warnings
 
 
@@ -266,18 +285,17 @@ def add_slot(ss, actor, raw, allow_clash=False):
     if ss.status != StudentSubjectStatus.ACTIVE:
         raise ValidationError({'detail': [f'This student subject is {ss.get_status_display().lower()}.']})
     slot = normalise_slot(raw, 'detail')
-    existing = [{'weekday': s.weekday, 'start_time': s.start_time, 'end_time': s.end_time} for s in ss.slots.all()]
-    check_own_overlaps(existing + [slot], 'detail')
-    warnings = clashes.enforce(_slot_warnings(ss.tutor, [slot], ss.start_date, exclude_ss=ss), allow_clash)
+    check_own_overlaps(_own_slots(ss) + [slot], 'detail')
     created = TimetableSlot.objects.create(student_subject=ss, **slot)
-    generation.regenerate(ss)
+    warnings = _rebuild(ss, allow_clash, [slot])
     return created, warnings
 
 
 @transaction.atomic
 def update_slot(slot, actor, raw, allow_clash=False):
-    """Changes a weekly slot. Its future scheduled sessions are cleared and
-    regenerated at the new time (their planned topics go with them)."""
+    """Changes a weekly slot. The future pattern sessions nobody has
+    touched are laid out again on the new pattern (topics planned on them
+    are dropped with them); logged, cancelled and moved sessions stay."""
     require_staff(actor)
     slot = TimetableSlot.objects.select_for_update().select_related('student_subject__tutor').get(pk=slot.pk)
     ss = slot.student_subject
@@ -294,22 +312,23 @@ def update_slot(slot, actor, raw, allow_clash=False):
         for s in ss.slots.exclude(pk=slot.pk)
     ]
     check_own_overlaps(others + [new], 'detail')
-    warnings = clashes.enforce(_slot_warnings(ss.tutor, [new], ss.start_date, exclude_ss=ss), allow_clash)
     for attr, value in new.items():
         setattr(slot, attr, value)
     slot.save()
-    generation.clear_future(ss, slot=slot)
-    generation.regenerate(ss)
+    warnings = _rebuild(ss, allow_clash, [new])
     return slot, warnings
 
 
 @transaction.atomic
 def delete_slot(slot, actor):
+    """Removes a weekly slot and lays the remaining pattern out again.
+    There is no allow_clash here, so the rebuild skips any date where the
+    tutor or the student has been booked since."""
     require_staff(actor)
-    ss = slot.student_subject
-    generation.clear_future(ss, slot=slot)
+    ss = StudentSubject.objects.select_for_update().get(pk=slot.student_subject_id)
+    rebalance.clear_pattern(ss)
     slot.delete()
-    generation.regenerate(ss)
+    rebalance.rebalance(ss, rebuild=True)
 
 
 # -- ending ---------------------------------------------------------------------------------
@@ -318,9 +337,8 @@ def delete_slot(slot, actor):
 @transaction.atomic
 def confirm_end(ss, last_date, actor):
     """Admin confirms the date of the last session. Scheduled sessions
-    after it are removed and none are generated past it; the student
-    subject becomes ENDED once that date has passed, which frees the
-    tutor's time."""
+    after it are removed and none are added past it; the student subject
+    becomes ENDED once that date has passed."""
     require_staff(actor)
     ss = StudentSubject.objects.select_for_update().get(pk=ss.pk)
     if ss.status != StudentSubjectStatus.ACTIVE:
@@ -340,14 +358,14 @@ def confirm_end(ss, last_date, actor):
         ss.status = StudentSubjectStatus.ENDED
         fields.append('status')
     ss.save(update_fields=fields)
-    generation.regenerate(ss)
+    rebalance.rebalance(ss)
     return ss
 
 
 @transaction.atomic
 def add_sessions(ss, count, actor):
-    """Adds `count` planned sessions. Clears a confirmed end (re-opening an
-    ENDED student subject) so sessions are generated again."""
+    """Adds `count` planned sessions, created at the end of the pattern.
+    Clears a confirmed end (re-opening an ENDED student subject)."""
     require_staff(actor)
     validate_planned(count, 'count', MAX_ADD_SESSIONS)
     ss = StudentSubject.objects.select_for_update().get(pk=ss.pk)
@@ -359,7 +377,7 @@ def add_sessions(ss, count, actor):
     ss.confirmed_end_date = None
     ss.status = StudentSubjectStatus.ACTIVE
     ss.save(update_fields=['planned_sessions', 'confirmed_end_date', 'status'])
-    generation.regenerate(ss)
+    rebalance.rebalance(ss)
     return ss
 
 

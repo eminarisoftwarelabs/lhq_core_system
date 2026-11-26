@@ -2,6 +2,7 @@
 here; writes are validated for shape here and for business rules in
 academics.scheduling."""
 
+from django.db.models import Exists, OuterRef
 from rest_framework import serializers
 
 from accounts.models import TutorProfile
@@ -10,6 +11,7 @@ from clients.models import Student
 from .models import (
     LessonMode,
     Session,
+    SessionAction,
     SessionChangeKind,
     SessionChangeRequest,
     SessionLogEvent,
@@ -205,7 +207,7 @@ class SessionSerializer(serializers.ModelSerializer):
     topics_covered = serializers.SerializerMethodField()
     planned_topics = serializers.SerializerMethodField()
     planned_topic_names = serializers.SerializerMethodField()
-    moved_to = serializers.SerializerMethodField()
+    was_moved = serializers.SerializerMethodField()
     pending_request = serializers.SerializerMethodField()
     latest_request = serializers.SerializerMethodField()
     logged_by_name = serializers.SerializerMethodField()
@@ -234,8 +236,7 @@ class SessionSerializer(serializers.ModelSerializer):
             'planned_topic_names',
             'logged_by_name',
             'logged_at',
-            'moved_from',
-            'moved_to',
+            'was_moved',
             'pending_request',
             'latest_request',
         ]
@@ -260,7 +261,7 @@ class SessionSerializer(serializers.ModelSerializer):
         return _hhmm(obj.end_time)
 
     def get_display_status(self, obj) -> str:
-        return state.display_status(obj, self._moment(), moved_away=bool(obj.moved_to.all()))
+        return state.display_status(obj, self._moment())
 
     def get_log_deadline(self, obj):
         return times.log_deadline(obj).isoformat()
@@ -278,12 +279,12 @@ class SessionSerializer(serializers.ModelSerializer):
     def get_planned_topic_names(self, obj) -> list:
         return [t.name for t in sorted(obj.planned_topics.all(), key=lambda t: (t.order, t.pk))]
 
-    def get_moved_to(self, obj):
-        moved = list(obj.moved_to.all())
-        if not moved:
-            return None
-        new = moved[0]
-        return {'id': new.pk, 'date': new.date, 'start_time': _hhmm(new.start_time), 'end_time': _hhmm(new.end_time)}
+    def get_was_moved(self, obj) -> bool:
+        # Annotated by session_queryset(); asked directly otherwise.
+        moved = getattr(obj, 'has_move_event', None)
+        if moved is None:
+            moved = obj.events.filter(action=SessionAction.MOVE).exists()
+        return bool(moved)
 
     def get_pending_request(self, obj):
         pending = [c for c in obj.change_requests.all() if c.status == 'PENDING']
@@ -298,7 +299,8 @@ class SessionSerializer(serializers.ModelSerializer):
 
 
 def session_queryset():
-    return Session.objects.select_related(
+    moves = SessionLogEvent.objects.filter(session=OuterRef('pk'), action=SessionAction.MOVE)
+    return Session.objects.annotate(has_move_event=Exists(moves)).select_related(
         'student_subject__student',
         'student_subject__subject__level',
         'student_subject__tutor__user',
@@ -306,7 +308,6 @@ def session_queryset():
     ).prefetch_related(
         'topics_covered',
         'planned_topics',
-        'moved_to',
         'change_requests__requested_by',
         'change_requests__reviewed_by',
     )
@@ -331,10 +332,9 @@ class SessionDetailSerializer(SessionSerializer):
     events = serializers.SerializerMethodField()
     change_requests = serializers.SerializerMethodField()
     topics = serializers.SerializerMethodField()
-    moved_from_detail = serializers.SerializerMethodField()
 
     class Meta(SessionSerializer.Meta):
-        fields = SessionSerializer.Meta.fields + ['events', 'change_requests', 'topics', 'moved_from_detail']
+        fields = SessionSerializer.Meta.fields + ['events', 'change_requests', 'topics']
         read_only_fields = fields
 
     def get_events(self, obj) -> list:
@@ -359,12 +359,6 @@ class SessionDetailSerializer(SessionSerializer):
             }
             for t in obj.student_subject.topics.order_by('order', 'id')
         ]
-
-    def get_moved_from_detail(self, obj):
-        if obj.moved_from is None:
-            return None
-        old = obj.moved_from
-        return {'id': old.pk, 'date': old.date, 'start_time': _hhmm(old.start_time), 'end_time': _hhmm(old.end_time)}
 
 
 class LogSessionSerializer(serializers.Serializer):

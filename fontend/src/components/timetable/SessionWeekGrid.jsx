@@ -1,6 +1,6 @@
 import { ArrowRightLeft, Clock, Laptop } from 'lucide-react'
 import { fromMinutes, formatRange, layoutLanes, toMinutes, WEEKDAYS } from '../../lib/timetableGrid'
-import { formatShortDay, statusLabel, statusTone, weekDates } from '../../lib/sessions'
+import { formatShortDay, sessionTone, statusLabel, weekDates } from '../../lib/sessions'
 
 // Below this many minutes a block shows one line; the rest is in its
 // tooltip and accessible name.
@@ -20,7 +20,7 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
   const range = formatRange(start, end)
   const compact = end - start < COMPACT_BELOW_MINUTES
   const pending = Boolean(session.pending_request)
-  const movedHere = session.moved_from != null && session.status !== 'CANCELLED'
+  const moved = Boolean(session.was_moved)
   const who = showTutor ? `${session.student.name} · ${session.tutor.name}` : session.student.name
   const label = [
     `${session.subject.display_name}, ${session.student.name}`,
@@ -28,14 +28,14 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
     showTutor ? session.tutor.name : null,
     statusLabel(status),
     pending ? 'change requested' : null,
-    movedHere ? 'moved here' : null,
+    moved ? 'moved' : null,
   ]
     .filter(Boolean)
     .join(', ')
 
   return (
     <div
-      className={`tt-session tt-session--${statusTone(status)}${compact ? ' tt-session--compact' : ''}`}
+      className={`tt-session tt-session--${sessionTone(session)}${compact ? ' tt-session--compact' : ''}`}
       style={{
         ...span(start, end, bounds),
         left: `calc(${(placement.lane / placement.lanes) * 100}% + 2px)`,
@@ -46,7 +46,7 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
         <span className="tt-session__content">
           <span className="tt-session__name">
             {pending && <Clock size={11} strokeWidth={2.25} className="tt-session__flag" aria-hidden="true" />}
-            {movedHere && <ArrowRightLeft size={11} strokeWidth={2.25} className="tt-session__flag" aria-hidden="true" />}
+            {moved && <ArrowRightLeft size={11} strokeWidth={2.25} className="tt-session__flag tt-session__flag--moved" aria-hidden="true" />}
             {session.mode === 'ONLINE' && <Laptop size={11} strokeWidth={2} className="tt-session__flag" aria-hidden="true" />}
             {session.subject.name}
           </span>

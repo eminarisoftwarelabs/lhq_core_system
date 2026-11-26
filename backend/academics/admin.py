@@ -48,7 +48,7 @@ class TopicAdmin(admin.ModelAdmin):
 
 
 # Scheduling rows are written through academics.scheduling (clash checks,
-# session generation, history). The admin is for looking, not editing.
+# rebalance, history). The admin is for looking, not editing.
 
 
 class TimetableSlotInline(admin.TabularInline):

@@ -28,7 +28,7 @@ Daily jobs (idempotent, safe to run more than once; not scheduled on a
 server yet):
 
 ```bash
-uv run python manage.py generate_sessions          # sessions from weekly slots, 4 weeks ahead (--weeks N)
+uv run python manage.py rebalance_sessions         # replace missed-log sessions at the end, end confirmed-ended subjects
 uv run python manage.py remind_unlogged_sessions   # end of day: tell each tutor what they haven't logged
 ```
 

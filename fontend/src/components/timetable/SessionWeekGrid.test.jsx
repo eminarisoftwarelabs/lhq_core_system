@@ -56,11 +56,21 @@ describe('SessionWeekGrid', () => {
     expect(blocks[1].closest('.tt-session').style.left).toBe('calc(50% + 2px)')
   })
 
-  it('flags moved-here, online and pending sessions in the accessible name', () => {
+  it('flags moved, online and pending sessions in the accessible name', () => {
     renderGrid([
-      makeSession({ date: '2026-11-17', moved_from: 5, mode: 'ONLINE', pending_request: { id: 1 } }),
+      makeSession({ date: '2026-11-17', was_moved: true, mode: 'ONLINE', pending_request: { id: 1 } }),
     ])
-    expect(within(screen.getByTestId('tt-day-1')).getByRole('button')).toHaveAccessibleName(/change requested, moved here/)
+    expect(within(screen.getByTestId('tt-day-1')).getByRole('button')).toHaveAccessibleName(/change requested, moved/)
+  })
+
+  it('colours an upcoming moved session as Moved, and a logged one by its log', () => {
+    renderGrid([
+      makeSession({ id: 1, date: '2026-11-16', was_moved: true }),
+      makeSession({ id: 2, date: '2026-11-17', was_moved: true, status: 'HELD', display_status: 'HELD' }),
+    ])
+    const block = (day) => within(screen.getByTestId(`tt-day-${day}`)).getByRole('button').closest('.tt-session')
+    expect(block(0)).toHaveClass('tt-session--moved')
+    expect(block(1)).toHaveClass('tt-session--held')
   })
 
   it('shades free time', () => {

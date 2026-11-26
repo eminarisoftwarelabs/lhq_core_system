@@ -1,12 +1,17 @@
-"""Service-level tests for Feature 2: generation, clashes, logging,
-progress, changes, free time, hours and reminders."""
+"""Service-level tests for Feature 2: sessions up front and rebalance,
+clashes (tutor and student), logging, progress, changes, free time,
+hours and reminders."""
 
 from datetime import date, time, timedelta
 from decimal import Decimal
+from io import StringIO
 from unittest import mock
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
+
+from django.core.management import call_command
+from django.db import IntegrityError, transaction
 
 from academics.models import (
     Session,
@@ -21,13 +26,15 @@ from academics.scheduling import (
     availability,
     changes,
     clashes,
-    generation,
     hours,
     messages,
     progress,
+    rebalance,
     reminders,
     session_log,
+    state,
     student_subjects,
+    times,
 )
 from accounts.models import Role
 from core.models import Notification
@@ -51,37 +58,40 @@ def held(session, actor, topic_ids=None):
     return session_log.log_session(session, actor, True, topic_ids=topic_ids or [])
 
 
-class GenerationTests(TestCase):
+def counting(ss, moment):
+    return sum(1 for s in ss.sessions.all() if state.counts_towards_plan(s, moment))
+
+
+def rebalance_all_quietly():
+    call_command('rebalance_sessions', stdout=StringIO())
+
+
+class UpFrontTests(TestCase):
+    """All sessions exist from the moment the student subject is created;
+    `rebalance` keeps the counting ones equal to planned_sessions."""
+
     def setUp(self):
         self.admin = user(Role.ADMIN)
         self.tutor = tutor()
 
-    def test_two_weekly_slots_generate_future_sessions_in_order(self):
-        with at(WEDNESDAY, time(12)):
-            ss = book(self.admin, self.tutor, [slot(0, '16:00', '17:00'), slot(3, '15:00', '16:00')], planned=6)
-        dates = list(ss.sessions.values_list('date', 'start_time'))
-        # From now (Wed noon): Thu 19, Mon 23, Thu 26, Mon 30, Thu 3, Mon 7.
-        self.assertEqual(
-            [d for d, _ in dates],
-            [THURSDAY, date(2026, 11, 23), date(2026, 11, 26), date(2026, 11, 30), date(2026, 12, 3), date(2026, 12, 7)],
-        )
-        self.assertTrue(all(s.status == SessionStatus.SCHEDULED for s in ss.sessions.all()))
+    def test_24_planned_with_two_weekly_slots_creates_exactly_24_and_ends_on_the_24th(self):
+        with at(MONDAY, time(9)):
+            ss = book(self.admin, self.tutor, [slot(0, '16:00', '17:00'), slot(3, '15:00', '16:00')], planned=24)
+            p = progress.progress(ss)
+        rows = list(ss.sessions.order_by('date', 'start_time'))
+        self.assertEqual(len(rows), 24)
+        # Mon 16 Nov first, then Mondays and Thursdays: the 24th is Thu 4 Feb.
+        self.assertEqual((rows[0].date, rows[-1].date), (MONDAY, date(2027, 2, 4)))
+        self.assertEqual([r.date.weekday() for r in rows[:4]], [0, 3, 0, 3])
+        self.assertTrue(all(r.status == SessionStatus.SCHEDULED and r.slot_id for r in rows))
+        self.assertEqual(p['expected_end_date'], rows[-1].date)
 
-    def test_stops_at_planned_sessions_and_is_idempotent(self):
+    def test_rebalance_is_idempotent(self):
         with at(WEDNESDAY):
             ss = book(self.admin, self.tutor, planned=3)
-            self.assertEqual(ss.sessions.count(), 3)
-            self.assertEqual(generation.generate_sessions(until=WEDNESDAY + timedelta(weeks=20)), 0)
-            self.assertEqual(ss.sessions.count(), 3)
-
-    def test_only_up_to_the_horizon(self):
-        with at(WEDNESDAY):
-            ss = book(self.admin, self.tutor, planned=50)
-        # Four weeks ahead of Wed 18 Nov: Mondays 23, 30, 7, 14.
-        self.assertEqual(ss.sessions.count(), 4)
-        with at(WEDNESDAY):
-            generation.generate_sessions(until=date(2026, 12, 31))
-        self.assertEqual(ss.sessions.count(), 6)
+            self.assertEqual(rebalance.rebalance(ss), [])
+            self.assertEqual(rebalance.rebalance(ss), [])
+        self.assertEqual(ss.sessions.count(), 3)
 
     def test_starts_from_the_start_date_when_it_is_later(self):
         with at(WEDNESDAY):
@@ -93,65 +103,134 @@ class GenerationTests(TestCase):
             ss = book(self.admin, self.tutor, planned=2)
         self.assertEqual(ss.sessions.first().date, date(2026, 11, 23))
 
-    def test_a_not_held_session_adds_one_more_at_the_end(self):
+    def test_not_held_adds_one_at_the_end_and_correcting_to_held_removes_it(self):
         with at(MONDAY, time(9)):
-            ss = book(self.admin, self.tutor, planned=2)
+            ss = book(self.admin, self.tutor, planned=3)  # 16, 23, 30 Nov
         first = ss.sessions.first()
-        self.assertEqual(ss.sessions.count(), 2)
         with at(MONDAY, time(17, 30)):
             session_log.log_session(first, self.tutor.user, False, reason='Student was ill')
-        self.assertEqual(ss.sessions.exclude(status=SessionStatus.NOT_HELD).count(), 2)
-        self.assertEqual(ss.sessions.count(), 3)
-
-    def test_a_missed_log_frees_a_place_once_the_window_closes(self):
-        with at(MONDAY, time(9)):
-            ss = book(self.admin, self.tutor, planned=2)
-        with at(TUESDAY, time(17, 1)):
-            generation.generate_sessions()
-        self.assertEqual(ss.sessions.count(), 3)
-
-    def test_correcting_not_held_to_held_trims_the_extra_session(self):
-        with at(MONDAY, time(9)):
-            ss = book(self.admin, self.tutor, planned=2)
-        first = ss.sessions.first()
-        with at(MONDAY, time(17, 30)):
-            session_log.log_session(first, self.tutor.user, False, reason='Ill')
-            self.assertEqual(ss.sessions.count(), 3)
+            self.assertEqual(ss.sessions.count(), 4)
+            self.assertEqual(ss.sessions.last().date, date(2026, 12, 7))
+            self.assertEqual(counting(ss, times.now()), 3)
             session_log.log_session(first, self.admin, True, admin_note='Actually happened, tutor mis-clicked')
-        self.assertEqual(ss.sessions.count(), 2)
+        self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [MONDAY, date(2026, 11, 23), date(2026, 11, 30)])
 
-    def test_slot_change_regenerates_only_future_scheduled_sessions(self):
+    def test_a_missed_log_gets_a_replacement_from_the_daily_command(self):
         with at(MONDAY, time(9)):
-            ss = book(self.admin, self.tutor, planned=4)
-        first = ss.sessions.first()
+            ss = book(self.admin, self.tutor, planned=2)  # 16, 23 Nov
+        with at(TUESDAY, time(16, 59)):
+            rebalance_all_quietly()  # still inside the log window
+        self.assertEqual(ss.sessions.count(), 2)
+        with at(TUESDAY, time(17, 1)):
+            rebalance_all_quietly()
+            rebalance_all_quietly()
+        self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [MONDAY, date(2026, 11, 23), date(2026, 11, 30)])
+
+    def test_cancel_adds_one_at_the_end(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=3)  # 23, 30 Nov, 7 Dec
+            changes.cancel_session(ss.sessions.first(), self.admin, 'Public holiday')
+        rows = list(ss.sessions.values_list('date', 'status'))
+        self.assertEqual(rows[0], (date(2026, 11, 23), SessionStatus.CANCELLED))
+        self.assertEqual(rows[-1], (date(2026, 12, 14), SessionStatus.SCHEDULED))
+        self.assertEqual(ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 3)
+
+    def test_replacement_skips_a_date_where_the_tutor_or_student_is_now_busy(self):
+        pupil = student()
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=2, the_student=pupil)  # 23, 30 Nov
+            # Booked later: the tutor on Mon 7 Dec, the student on Mon 14 Dec.
+            book(self.admin, self.tutor, planned=1, start=date(2026, 12, 7))
+            book(self.admin, tutor('Ms Phiri'), planned=1, start=date(2026, 12, 14), the_student=pupil)
+            changes.cancel_session(ss.sessions.first(), self.admin, 'Holiday')
+        self.assertEqual(ss.sessions.last().date, date(2026, 12, 21))
+
+    def test_slot_change_rebuilds_the_pattern_but_keeps_logged_and_moved_sessions(self):
+        with at(MONDAY, time(9)):
+            ss = book(self.admin, self.tutor, planned=5)  # Mondays 16 Nov to 14 Dec
+        rows = list(ss.sessions.all())
         with at(MONDAY, time(17, 30)):
-            held(first, self.tutor.user)
+            held(rows[0], self.tutor.user)
+            changes.move_session(rows[2], self.admin, date(2026, 12, 1), '10:00', '11:00', 'School trip')
         the_slot = ss.slots.get()
         with at(TUESDAY):
             student_subjects.update_slot(the_slot, self.admin, {'weekday': 2, 'start_time': '10:00', 'end_time': '11:00'})
-        rows = list(ss.sessions.order_by('date').values_list('date', 'start_time', 'status'))
-        self.assertEqual(rows[0], (MONDAY, time(16), SessionStatus.HELD))  # past, logged: untouched
-        self.assertEqual([r[0].weekday() for r in rows[1:]], [2, 2, 2])
-        self.assertEqual(len(rows), 4)
+            self.assertEqual(counting(ss, times.now()), 5)
+        after = list(ss.sessions.order_by('date', 'start_time'))
+        self.assertEqual(len(after), 5)
+        self.assertEqual((after[0].date, after[0].status), (MONDAY, SessionStatus.HELD))  # logged: kept
+        moved = Session.objects.get(pk=rows[2].pk)
+        self.assertEqual((moved.date, moved.slot_id), (date(2026, 12, 1), None))  # moved one-off: kept
+        pattern = [s for s in after if s.slot_id and s.status == SessionStatus.SCHEDULED]
+        self.assertEqual([s.date for s in pattern], [date(2026, 11, 18), date(2026, 11, 25), date(2026, 12, 2)])
+        self.assertTrue(all(s.start_time == time(10) for s in pattern))
 
-    def test_cancelled_occurrence_is_not_recreated(self):
+    def test_adding_a_slot_spreads_the_plan_over_both_days(self):
         with at(WEDNESDAY):
-            ss = book(self.admin, self.tutor, planned=3)
-            target = ss.sessions.first()
-            changes.cancel_session(target, self.admin, 'Public holiday')
-            generation.generate_sessions(until=date(2027, 1, 31))
-        self.assertEqual(ss.sessions.filter(date=target.date).count(), 1)
-        self.assertEqual(ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 3)
+            ss = book(self.admin, self.tutor, planned=4)  # 4 Mondays from 23 Nov
+            student_subjects.add_slot(ss, self.admin, slot(3, '16:00', '17:00'))
+        self.assertEqual(
+            list(ss.sessions.values_list('date', flat=True)),
+            [THURSDAY, date(2026, 11, 23), date(2026, 11, 26), date(2026, 11, 30)],
+        )
 
-    def test_nothing_after_a_confirmed_end_and_it_ends_after_that_date(self):
+    def test_removing_a_slot_lays_the_rest_out_again(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, [slot(0, '16:00', '17:00'), slot(3, '16:00', '17:00')], planned=4)
+            thursday = ss.slots.get(weekday=3)
+            student_subjects.delete_slot(thursday, self.admin)
+        self.assertEqual(
+            list(ss.sessions.values_list('date', flat=True)),
+            [date(2026, 11, 23), date(2026, 11, 30), date(2026, 12, 7), date(2026, 12, 14)],
+        )
+
+    def test_a_cancelled_day_is_not_refilled_by_a_slot_change(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=2)  # 23, 30 Nov
+            changes.cancel_session(ss.sessions.get(date=date(2026, 11, 30)), self.admin, 'Public holiday')
+            student_subjects.update_slot(ss.slots.get(), self.admin, {'start_time': '17:00', 'end_time': '18:00'})
+        live = list(ss.sessions.exclude(status=SessionStatus.CANCELLED).values_list('date', 'start_time'))
+        self.assertEqual(live, [(date(2026, 11, 23), time(17)), (date(2026, 12, 7), time(17))])
+
+    def test_add_sessions_adds_at_the_end(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=2)  # 23, 30 Nov
+            student_subjects.add_sessions(ss, 2, self.admin)
+        ss.refresh_from_db()
+        self.assertEqual(ss.planned_sessions, 4)
+        self.assertEqual(ss.sessions.last().date, date(2026, 12, 14))
+        self.assertEqual(ss.sessions.count(), 4)
+
+    def test_confirm_end_removes_later_sessions_adds_none_past_it_and_ends_after_the_date(self):
         with at(WEDNESDAY):
             ss = book(self.admin, self.tutor, planned=10)
             student_subjects.confirm_end(ss, date(2026, 11, 30), self.admin)
+            # A cancel would normally add one at the end; not past the end.
+            changes.cancel_session(ss.sessions.first(), self.admin, 'Holiday')
         self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [date(2026, 11, 23), date(2026, 11, 30)])
         with at(date(2026, 12, 1)):
-            generation.generate_sessions()
+            rebalance_all_quietly()
         ss.refresh_from_db()
         self.assertEqual(ss.status, StudentSubjectStatus.ENDED)
+
+    def test_lowering_planned_trims_from_the_end(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=4)
+            student_subjects.update_student_subject(ss, self.admin, {'planned_sessions': 2})
+        self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [date(2026, 11, 23), date(2026, 11, 30)])
+
+    def test_a_cancelled_session_does_not_block_a_new_one_at_the_same_time(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, planned=2)
+            target = ss.sessions.first()
+            changes.cancel_session(target, self.admin, 'Room flooded')
+            # Rescheduling back into the cancelled slot's time is allowed.
+            other = ss.sessions.get(date=date(2026, 11, 30))
+            changes.move_session(other, self.admin, target.date, '16:00', '17:00', 'Room fixed after all')
+        self.assertEqual(ss.sessions.filter(date=target.date).count(), 2)
+        # The constraint itself still refuses two live sessions at one time.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Session.objects.create(student_subject=ss, date=target.date, start_time=time(16), end_time=time(17))
 
 
 class StudentSubjectRulesTests(TestCase):
@@ -225,13 +304,32 @@ class ClashTests(TestCase):
         with at(WEDNESDAY):
             self.first = book(self.admin, self.tutor, [slot(0, '16:00', '17:00')], the_subject=self.physics)
 
-    def test_overlapping_weekly_slot_is_flagged_in_plain_words(self):
+    def warnings_for(self, day, start, end, the_tutor=None, the_student=None):
+        with at(WEDNESDAY):
+            return clashes.session_warnings(
+                the_tutor or self.tutor, the_student or student(), day, time.fromisoformat(start), time.fromisoformat(end)
+            )
+
+    def test_overlapping_weekly_slot_is_flagged_once_in_plain_words(self):
         with at(WEDNESDAY), self.assertRaises(clashes.BookingConflict) as ctx:
             book(self.admin, self.tutor, [slot(0, '16:30', '17:30')])
+        self.assertEqual(len(ctx.exception.warnings), 1)
         warning = ctx.exception.warnings[0]
         self.assertEqual(warning.code, clashes.CLASH)
-        self.assertIn('Mr Banda already teaches IGCSE Physics', warning.message)
-        self.assertIn('on Monday 16:00 to 17:00', warning.message)
+        # The first booking's ten Mondays: one warning naming the first.
+        self.assertEqual(
+            warning.message,
+            'Mr Banda already teaches IGCSE Physics (' + self.first.student.full_name + ') '
+            'on Monday 23 November 16:00 to 17:00 and on 9 more dates.',
+        )
+        self.assertEqual(len(warning.items), 10)
+
+    def test_a_refused_booking_leaves_nothing_behind(self):
+        before = Session.objects.count()
+        with at(WEDNESDAY), self.assertRaises(clashes.BookingConflict):
+            book(self.admin, self.tutor, [slot(0, '16:30', '17:30')])
+        self.assertEqual(Session.objects.count(), before)
+        self.assertEqual(self.first.student.student_subjects.count(), 1)
 
     def test_touching_edges_are_not_a_clash(self):
         with at(WEDNESDAY):
@@ -240,7 +338,7 @@ class ClashTests(TestCase):
     def test_admin_can_override(self):
         with at(WEDNESDAY):
             ss = book(self.admin, self.tutor, [slot(0, '16:00', '17:00')], allow_clash=True)
-        self.assertTrue(ss.sessions.exists())
+        self.assertEqual(ss.sessions.count(), 10)
 
     def test_another_tutor_at_the_same_time_is_fine(self):
         with at(WEDNESDAY):
@@ -256,30 +354,83 @@ class ClashTests(TestCase):
         self.assertIn('has no working hours on Wednesday', ctx.exception.message)
 
     def test_dated_clash_with_a_session(self):
-        with at(WEDNESDAY):
-            found = clashes.find_clashes(self.tutor, date(2026, 11, 23), time(16, 30), time(17, 30))
-        self.assertEqual(len(found), 1)
-        self.assertEqual(found[0].session.date, date(2026, 11, 23))
+        found = self.warnings_for(date(2026, 11, 23), '16:30', '17:30')
+        self.assertEqual([w.code for w in found], [clashes.CLASH])
+        self.assertEqual(found[0].items[0].session.date, date(2026, 11, 23))
 
-    def test_reserved_slot_beyond_generated_sessions_still_clashes(self):
-        far = date(2027, 3, 1)  # a Monday well past the generated horizon
-        found = clashes.find_clashes(self.tutor, far, time(16), time(17))
-        self.assertEqual(len(found), 1)
-        self.assertIsNotNone(found[0].slot)
+    def test_only_real_sessions_clash_not_the_weekly_slot_beyond_them(self):
+        # The first booking's ten sessions end on Mon 25 Jan.
+        self.assertEqual(self.warnings_for(date(2027, 3, 1), '16:00', '17:00'), [])
 
     def test_cancelled_session_frees_that_day(self):
         with at(WEDNESDAY):
             target = self.first.sessions.first()
             changes.cancel_session(target, self.admin, 'Holiday')
-            self.assertEqual(clashes.find_clashes(self.tutor, target.date, time(16), time(17)), [])
+        self.assertEqual(self.warnings_for(target.date, '16:00', '17:00'), [])
 
-    def test_ended_student_subject_frees_the_slot_after_its_last_date(self):
+    def test_ended_student_subject_frees_the_time_after_its_last_date(self):
         with at(WEDNESDAY):
             student_subjects.confirm_end(self.first, date(2026, 11, 23), self.admin)
-            self.assertEqual(clashes.find_clashes(self.tutor, date(2026, 11, 30), time(16), time(17)), [])
-            self.assertEqual(len(clashes.find_clashes(self.tutor, date(2026, 11, 23), time(16), time(17))), 1)
-            # A new weekly booking from December does not clash.
+        self.assertEqual(self.warnings_for(date(2026, 11, 30), '16:00', '17:00'), [])
+        self.assertEqual(len(self.warnings_for(date(2026, 11, 23), '16:00', '17:00')), 1)
+        with at(WEDNESDAY):
             book(self.admin, self.tutor, [slot(0, '16:00', '17:00')], start=date(2026, 11, 30))
+
+
+class StudentClashTests(TestCase):
+    """A student cannot be booked into two lessons at once without a
+    warning, whoever teaches them."""
+
+    def setUp(self):
+        self.admin = user(Role.ADMIN)
+        self.phiri = tutor('Mrs Phiri')
+        self.banda = tutor('Mr Banda')
+        self.thoko = student('Thoko')
+        maths = subject_with_topics('Mathematics', teachers=[self.phiri])
+        with at(WEDNESDAY):
+            self.maths = book(self.admin, self.phiri, [slot(0, '16:00', '17:00')], planned=2, the_student=self.thoko, the_subject=maths)
+
+    def test_booking_the_student_with_another_tutor_at_an_overlapping_time_warns(self):
+        with at(WEDNESDAY), self.assertRaises(clashes.BookingConflict) as ctx:
+            book(self.admin, self.banda, [slot(0, '16:30', '17:30')], the_student=self.thoko)
+        self.assertEqual([w.code for w in ctx.exception.warnings], [clashes.STUDENT_CLASH])
+        self.assertEqual(
+            ctx.exception.warnings[0].message,
+            'Thoko already has IGCSE Mathematics with Mrs Phiri on Monday 23 November 16:00 to 17:00 and on 1 more date.',
+        )
+
+    def test_staff_can_override(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.banda, [slot(0, '16:30', '17:30')], the_student=self.thoko, allow_clash=True)
+        self.assertEqual(ss.sessions.count(), 10)
+
+    def test_another_student_at_that_time_is_fine_and_touching_edges_are_not_a_clash(self):
+        with at(WEDNESDAY):
+            book(self.admin, self.banda, [slot(0, '16:00', '17:00')])
+            book(self.admin, self.banda, [slot(0, '17:00', '18:00')], the_student=self.thoko)
+
+    def test_staff_move_into_a_student_clash_warns(self):
+        with at(WEDNESDAY):
+            physics = book(self.admin, self.banda, [slot(1, '10:00', '11:00')], planned=1, the_student=self.thoko)
+            target = physics.sessions.get()
+            with self.assertRaises(clashes.BookingConflict) as ctx:
+                changes.move_session(target, self.admin, date(2026, 11, 23), '16:00', '17:00', 'Swap')
+            self.assertEqual(ctx.exception.warnings[0].code, clashes.STUDENT_CLASH)
+            changes.move_session(target, self.admin, date(2026, 11, 23), '16:00', '17:00', 'Swap', allow_clash=True)
+
+    def test_tutor_move_request_into_a_student_clash_is_refused(self):
+        with at(WEDNESDAY):
+            physics = book(self.admin, self.banda, [slot(1, '10:00', '11:00')], planned=1, the_student=self.thoko)
+            with self.assertRaises(clashes.BookingConflict) as ctx:
+                changes.request_session_change(
+                    physics.sessions.get(), self.banda.user, 'MOVE', 'Exam', date(2026, 11, 23), '16:30', '17:30'
+                )
+        self.assertEqual(ctx.exception.warnings[0].code, clashes.STUDENT_CLASH)
+        self.assertFalse(SessionChangeRequest.objects.exists())
+
+    def test_one_session_that_is_both_the_tutors_and_the_students_is_reported_once(self):
+        found = clashes.session_warnings(self.phiri, self.thoko, date(2026, 11, 23), time(16), time(17))
+        self.assertEqual([w.code for w in found], [clashes.CLASH])
 
 
 class LoggingTests(TestCase):
@@ -410,15 +561,16 @@ class ProgressTests(TestCase):
         self.assertEqual((p['held'], p['remaining'], p['not_held']), (0, 4, 1))
         self.assertEqual(p['expected_end_date'], date(2026, 11, 30))
 
-    def test_end_date_is_projected_past_the_generated_sessions(self):
+    def test_end_date_is_the_last_session_after_raising_the_plan(self):
         with at(MONDAY, time(9)):
             student_subjects.update_student_subject(self.ss, self.admin, {'planned_sessions': 20})
         self.ss.refresh_from_db()
         p = self.prog(MONDAY, time(9))
         # 20 sessions twice a week from Mon 16 Nov: the 20th is Thu 21 Jan.
         self.assertEqual(p['expected_end_date'], date(2027, 1, 21))
+        self.assertEqual(self.ss.sessions.count(), 20)
 
-    def test_a_move_is_respected_in_the_projection(self):
+    def test_a_moved_last_session_sets_the_end_date(self):
         with at(MONDAY, time(9)):
             last = self.ss.sessions.order_by('-date').first()  # Thu 26
             changes.move_session(last, self.admin, date(2026, 11, 27), '10:00', '11:00', 'Clash at school')
@@ -469,6 +621,7 @@ class ProgressTests(TestCase):
         self.ss.refresh_from_db()
         self.assertEqual((self.ss.planned_sessions, self.ss.confirmed_end_date), (6, None))
         self.assertEqual(self.ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 6)
+        self.assertEqual(self.ss.sessions.count(), 6)
 
 
 class ChangeTests(TestCase):
@@ -499,17 +652,18 @@ class ChangeTests(TestCase):
         with at(WEDNESDAY):
             changes.approve_session_change(change, self.admin)
         self.session.refresh_from_db()
-        self.assertEqual(self.session.status, SessionStatus.CANCELLED)
-        new = self.session.moved_to.get()
-        self.assertEqual((new.date, new.start_time, new.slot_id), (date(2026, 11, 24), time(10), None))
+        self.assertEqual(
+            (self.session.status, self.session.date, self.session.start_time, self.session.slot_id),
+            (SessionStatus.SCHEDULED, date(2026, 11, 24), time(10), None),
+        )
         change.refresh_from_db()
         self.assertEqual(change.status, SessionChangeStatus.APPROVED)
         self.assertEqual(
             Notification.objects.filter(recipient=self.tutor.user).latest('id').message,
             'Your request to move the Mon 23 Nov 16:00 session was approved.',
         )
-        # The plan budget is unchanged: still 3 to come.
-        self.assertEqual(self.ss.sessions.filter(status=SessionStatus.SCHEDULED).count(), 3)
+        # Same row, no copy: still exactly 3 sessions.
+        self.assertEqual(self.ss.sessions.count(), 3)
 
     def test_clashing_move_is_flagged_for_the_tutor(self):
         with at(WEDNESDAY):
@@ -571,16 +725,35 @@ class ChangeTests(TestCase):
         change.refresh_from_db()
         self.assertEqual(change.status, SessionChangeStatus.CANCELLED)
 
-    def test_direct_move_records_history_and_tells_the_tutor(self):
+    def test_move_to_another_date_edits_the_same_row_and_records_history(self):
         with at(WEDNESDAY):
-            new, _ = changes.move_session(self.session, self.admin, date(2026, 11, 25), '09:00', '10:00', 'Room')
-        self.assertEqual(new.moved_from, self.session)
-        self.assertEqual(self.session.events.get().action, SessionAction.MOVE)
-        self.assertEqual(new.events.get().action, SessionAction.MOVE)
+            moved, _ = changes.move_session(self.session, self.admin, date(2026, 11, 25), '09:00', '10:00', 'Room')
+        self.assertEqual(moved.pk, self.session.pk)
+        self.session.refresh_from_db()
+        self.assertEqual((self.session.date, self.session.start_time, self.session.end_time), (date(2026, 11, 25), time(9), time(10)))
+        self.assertIsNone(self.session.slot_id)
+        event = self.session.events.get()
+        self.assertEqual(event.action, SessionAction.MOVE)
+        self.assertEqual(event.note, 'Moved from Mon 23 Nov 16:00 to 17:00 to Wed 25 Nov 09:00 to 10:00. Room')
+        self.assertEqual(self.ss.sessions.count(), 3)
         self.assertEqual(
             Notification.objects.filter(recipient=self.tutor.user).latest('id').message,
-            'Your Mon 23 Nov 16:00 session was moved to Wed 25 Nov 09:00.',
+            'Your Mon 23 Nov 16:00 to 17:00 session was moved to Wed 25 Nov 09:00 to 10:00.',
         )
+
+    def test_move_to_the_same_date_and_start_with_a_new_end_time_works(self):
+        # The old design kept a cancelled copy holding this exact time: a 500.
+        with at(WEDNESDAY):
+            changes.move_session(self.session, self.admin, self.session.date, '16:00', '17:30', 'Longer lesson')
+        self.session.refresh_from_db()
+        self.assertEqual((self.session.date, self.session.start_time, self.session.end_time), (date(2026, 11, 23), time(16), time(17, 30)))
+        self.assertEqual(self.ss.sessions.count(), 3)
+
+    def test_move_onto_another_live_session_of_the_same_subject_is_refused_plainly(self):
+        other = self.ss.sessions.get(date=date(2026, 11, 30))
+        with at(WEDNESDAY), self.assertRaises(ValidationError) as ctx:
+            changes.move_session(self.session, self.admin, other.date, '16:00', '17:00', 'x', allow_clash=True)
+        self.assertIn('already has a session of this subject at that time', str(ctx.exception))
 
     def test_logging_withdraws_a_pending_request(self):
         with at(WEDNESDAY):
@@ -653,8 +826,6 @@ class HoursTests(TestCase):
         with at(date(2026, 10, 26), time(9)):
             # Mondays 16:00-17:30 (1.5h): Oct 26, Nov 2, 9, 16, 23, 30.
             ss = book(self.admin, t, [slot(0, '16:00', '17:30')], planned=10, start=date(2026, 10, 26))
-            # Sessions are only ever generated ahead, never backfilled.
-            generation.generate_sessions(until=date(2026, 12, 1))
         with at(date(2026, 12, 1)):
             for session in ss.sessions.filter(date__lte=date(2026, 11, 30)).order_by('date'):
                 if session.date == date(2026, 11, 9):
@@ -726,13 +897,14 @@ class MessageLengthTests(TestCase):
             messages.change_requested(t, sessions[0], 'MOVE'),
             messages.change_approved(sessions[0], 'CANCEL'),
             messages.change_rejected(sessions[0], 'MOVE'),
-            messages.session_moved(sessions[0], sessions[1]),
+            messages.session_moved(messages.when_range(sessions[0]), sessions[1]),
             messages.session_cancelled(sessions[0]),
             messages.unlogged_reminder(sessions * 10),
         ]
         for text in texts:
             self.assertLessEqual(len(text), 255, text)
-        self.assertIn('and 36 more', texts[-1])
+        # All 30 planned sessions exist up front: 300 listed, 4 shown.
+        self.assertIn('and 296 more', texts[-1])
         with at(WEDNESDAY), self.assertRaises(clashes.BookingConflict) as ctx:
             book(admin, t, the_subject=subject)
         self.assertLess(len(ctx.exception.message), 400)

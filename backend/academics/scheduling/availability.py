@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from . import clashes, generation, times
+from . import clashes, times
 
 
 def free_slots(tutor, week_start):
@@ -10,14 +10,9 @@ def free_slots(tutor, week_start):
     {weekday, date, working: [...], busy: [...], free: [...]}, each list
     of {start_time, end_time} ("HH:MM"), merged and sorted.
 
-    Busy time is every session that is not cancelled plus every weekly
-    slot still reserved for an active student subject (see
-    clashes.busy_on). Busy time partly outside working hours only takes
-    away the part inside them."""
-    generation.generate_sessions(
-        until=week_start + timedelta(days=6),
-        student_subjects=list(tutor.student_subjects.values_list('pk', flat=True)),
-    )
+    Busy time is every session that is not cancelled (clashes.busy_on).
+    Busy time partly outside working hours only takes away the part
+    inside them."""
     hours = list(tutor.working_hours.all())
     days = []
     for offset in range(7):

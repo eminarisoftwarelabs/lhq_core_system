@@ -19,6 +19,11 @@ def when(session):
     return f'{times.fmt_date(session.date)} {times.fmt_time(session.start_time)}'
 
 
+def when_range(session):
+    """"Mon 23 Nov 16:00 to 17:00" - for history notes."""
+    return f'{times.fmt_date(session.date)} {times.fmt_range(session.start_time, session.end_time)}'
+
+
 def _verb(kind):
     return 'move' if kind == 'MOVE' else 'cancel'
 
@@ -38,8 +43,10 @@ def change_rejected(session, kind):
     )
 
 
-def session_moved(original, new):
-    return f'Your {when(original)} session was moved to {when(new)}.'
+def session_moved(was, session):
+    """`was`: when_range(session) before the move. Ranges, not start
+    times, so a change of end time alone still reads as a change."""
+    return f'Your {was} session was moved to {when_range(session)}.'
 
 
 def session_cancelled(session):

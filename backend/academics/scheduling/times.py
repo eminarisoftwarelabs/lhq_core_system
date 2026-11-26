@@ -15,6 +15,10 @@ LOG_WINDOW = timedelta(hours=24)
 
 WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+]
 MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 
@@ -68,6 +72,11 @@ def fmt_range(start, end):
 def fmt_date(day):
     """"Mon 16 Nov" - short, bounded length, no locale surprises."""
     return f'{WEEKDAY_SHORT[day.weekday()]} {day.day} {MONTH_SHORT[day.month - 1]}'
+
+
+def fmt_long_date(day):
+    """"Monday 30 November" - for clash messages."""
+    return f'{WEEKDAY_NAMES[day.weekday()]} {day.day} {MONTH_NAMES[day.month - 1]}'
 
 
 # -- intervals -------------------------------------------------------------------

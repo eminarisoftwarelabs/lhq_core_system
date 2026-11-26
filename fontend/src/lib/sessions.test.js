@@ -15,6 +15,7 @@ import {
   progressPercent,
   progressText,
   scheduleLabel,
+  sessionTone,
   slotLabel,
   statusLabel,
   statusTone,
@@ -30,6 +31,13 @@ describe('session statuses', () => {
     expect(statusLabel('MISSED')).toBe('Not held (missed log)')
     expect(statusTone('NOT_HELD')).toBe('not-held')
     expect(statusTone('MOVED')).toBe('moved')
+  })
+
+  it('sessionTone colours an upcoming moved session as Moved, otherwise by status', () => {
+    expect(sessionTone({ display_status: 'SCHEDULED', was_moved: true })).toBe('moved')
+    expect(sessionTone({ display_status: 'SCHEDULED', was_moved: false })).toBe('scheduled')
+    expect(sessionTone({ display_status: 'HELD', was_moved: true })).toBe('held')
+    expect(sessionTone({ display_status: 'MISSED', was_moved: true })).toBe('missed')
     expect(statusTone('SOMETHING_NEW')).toBe('scheduled')
   })
 })

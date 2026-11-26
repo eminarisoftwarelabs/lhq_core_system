@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from academics.models import Level, Session, SessionStatus, StudentSubject, Subject
+from academics.scheduling import rebalance
 from academics.scheduling import student_subjects as student_subject_service
 from academics.scheduling import times
 from accounts.models import EmploymentType, Role, TutorProfile, TutorSubject, User, WorkingHours
@@ -933,9 +934,11 @@ class Command(BaseCommand):
             self.stdout.write(f'Booked {student_name} for {subject} with {tutor.user.full_name}')
 
     def _seed_past_sessions(self, ss, tutor):
-        """Sessions only generate forwards from today, so a demo that started
-        weeks ago gets its past sessions here: all Held (ticking topics in
-        syllabus order), except the latest, left for the tutor to log."""
+        """Sessions are only ever created from now on, so a demo that
+        started weeks ago gets its past sessions here: all Held (ticking
+        topics in syllabus order), except the latest, left for the tutor to
+        log. Rebalancing afterwards trims the plan's end so the total still
+        matches planned_sessions."""
         moment = times.now()
         past = []
         for day in times.daterange(ss.start_date, moment.date()):
@@ -954,6 +957,7 @@ class Command(BaseCommand):
             session.save()
             if session.status == SessionStatus.HELD and topics:
                 session.topics_covered.set(topics[index * 2 : index * 2 + 2])
+        rebalance.rebalance(ss)
 
     # -- enquiries / enrollments / billing -------------------------------
 

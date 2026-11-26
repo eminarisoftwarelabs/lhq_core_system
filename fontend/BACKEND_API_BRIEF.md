@@ -597,27 +597,37 @@ session (`planned_topics`, below).
 
 ### Booking conflicts (409)
 
-Creating or changing a weekly slot, moving a session, a tutor's move
-request and approving a move are clash-checked against the tutor's other
-sessions and weekly slots (touching edges are fine) and their working
-hours. A problem answers **409**:
+Creating a student subject, adding or changing a weekly slot, changing the
+start date or tutor, moving a session, a tutor's move request and approving
+a move are clash-checked against real sessions (every non-cancelled one;
+for a slot, every date it produces) and the tutor's working hours. Touching
+edges are fine. Three kinds of warning:
+
+- `CLASH`: the tutor already teaches at an overlapping time.
+- `STUDENT_CLASH`: the student already has another lesson (any subject, any
+  tutor) at an overlapping time.
+- `OUTSIDE_WORKING_HOURS`.
+
+A weekly lesson clashing with another weekly lesson is one warning naming the
+first date and how many more. A problem answers **409**:
 
 ```jsonc
 {
-  "detail": "Mr Banda already teaches IGCSE Physics (Takondwa Banda) on Monday 16:00 to 17:00.",
+  "detail": "Thoko already has IGCSE Mathematics with Mrs Phiri on Monday 30 November 16:00 to 17:00 and on 11 more dates.",
   "code": "BOOKING_CONFLICT",
   "can_override": true,          // staff: resend with "allow_clash": true. Tutors: false.
   "warnings": [
-    { "code": "CLASH", "message": "...", "items": [{ "session": 12, "slot": null, "student_subject": 3,
-      "student_name": "...", "subject_name": "IGCSE Physics", "date": "2026-11-23", "weekday": 0,
-      "start_time": "16:00", "end_time": "17:00" }] },
+    { "code": "STUDENT_CLASH", "message": "...", "items": [{ "session": 12, "student_subject": 3,
+      "student_name": "Thoko", "subject_name": "IGCSE Mathematics", "tutor_name": "Mrs Phiri",
+      "date": "2026-11-30", "weekday": 0, "start_time": "16:00", "end_time": "17:00" }] },
     { "code": "OUTSIDE_WORKING_HOURS", "message": "Monday 19:00 to 20:00 is outside Mr Banda's working hours.", "items": [] }
   ]
 }
 ```
 
-UI: show each `message` with **Cancel** and, when `can_override`, **Book
-anyway** (same request plus `allow_clash: true`). See `ConflictNotice`.
+UI: show each `message`, tagged Tutor busy / Student busy / Working hours,
+with **Cancel** and, when `can_override`, **Book anyway** (same request plus
+`allow_clash: true`). See `ConflictNotice`.
 
 ### Student subject object
 
@@ -641,7 +651,7 @@ One student taking one subject with one tutor.
     "planned": 24, "held": 18, "not_held": 1, "remaining": 6, "unlogged": 0,
     "held_minutes": 1080, "held_hours": 18.0,
     "topics_covered": 9, "topics_total": 12, "covered_topic_ids": [...],
-    "expected_end_date": "2026-12-10",   // null when it can't be worked out (no slots)
+    "expected_end_date": "2026-12-10",   // the confirmed end, else the date of the last counting session; null if none
     "needs_end_confirmation": false,      // remaining is 0 or all topics covered, no confirmed end
     "end_reason": null                    // "SESSIONS_USED" | "TOPICS_COVERED" | null
   },
@@ -650,9 +660,13 @@ One student taking one subject with one tutor.
 }
 ```
 
-`remaining` = planned minus Held. Not held, missed (log window closed) and
-cancelled sessions don't use the plan, so one more session is generated at
-the end and `expected_end_date` moves back.
+`remaining` = planned minus Held. Every planned session exists from the
+moment the student subject is created. A session **counts** if it is Held,
+or Scheduled and still loggable. Not held, missed (log window closed) and
+cancelled sessions don't count, so one replacement is added after the
+current last session and `expected_end_date` moves back; correcting a Not
+held to Held removes one from the end again. A replacement skips any
+pattern date where the tutor or the student is already booked.
 
 ### `GET` / `POST /student-subjects/`
 
@@ -661,30 +675,38 @@ their own. POST (staff): `{student, subject, tutor, planned_sessions,
 session_minutes?, mode?, start_date, topic_ids?, slots: [{weekday,
 start_time, end_time}], allow_clash?}` -> 201 with the object. The tutor
 must teach the subject (400 otherwise); one ACTIVE per student and subject;
-a student subject's own slots may not overlap. Sessions are generated
-straight away (four weeks ahead).
+a student subject's own slots may not overlap. All `planned_sessions`
+sessions are created straight away from the slots, from `start_date` (never
+in the past). Every created date is clash-checked (tutor and student, 409
+below).
 
 ### `GET` / `PATCH /student-subjects/{id}/`
 
 PATCH (staff): any of `tutor` (only before anything is logged), `topic_ids`,
 `planned_sessions` (not below Held), `session_minutes`, `mode`,
 `start_date`, `status: "CANCELLED"` (removes future sessions), plus
-`allow_clash`. Future scheduled sessions are regenerated; past and logged
-ones are never touched.
+`allow_clash`. A `start_date` change lays the future pattern sessions out
+again; a `planned_sessions` change adds at the end or removes from the end.
+Past, logged, cancelled and moved sessions are never touched.
 
 ### `POST /student-subjects/{id}/slots/`, `PATCH` / `DELETE /slots/{id}/`
 
 Staff. `{weekday, start_time, end_time, allow_clash?}`. Answers with the
-whole student subject (POST 201, PATCH 200); DELETE 204. A slot's future
-sessions are regenerated (their planned topics go with them).
+whole student subject (POST 201, PATCH 200); DELETE 204. Any slot change
+deletes the future scheduled sessions that still come from a slot and have
+no history, then lays them out again on the new pattern (topics planned on
+them are dropped with them). Moved sessions and anything logged or
+cancelled stay; the total still counts to `planned_sessions`. POST and
+PATCH are clash-checked (409); DELETE skips dates that are no longer free.
 
 ### `POST /student-subjects/{id}/confirm-end/` and `.../add-sessions/`
 
-Staff. `{last_date}`: removes scheduled sessions after it and generates none
+Staff. `{last_date}`: removes scheduled sessions after it and adds none
 past it; the time frees up for other bookings after that date, and the
 student subject becomes ENDED once it has passed. 400 if a session was held
 after `last_date`. `{count}` (1-200): adds planned sessions and clears a
-confirmed end (re-opens an ENDED one).
+confirmed end (re-opens an ENDED one); the new sessions are added at the
+end.
 
 ### `GET /students/{id}/subjects/`
 
@@ -731,18 +753,17 @@ still reads this same list.
   "student_subject": 7,
   "student": {...}, "subject": {...}, "tutor": {...},   // as above
   "mode": "IN_PERSON",
-  "slot": 1,                       // null for a one-off (a moved session)
+  "slot": 1,                       // null once moved (a one-off: slot changes leave it alone)
   "date": "2026-11-16", "start_time": "16:00", "end_time": "17:00",
   "status": "SCHEDULED",           // stored: SCHEDULED | HELD | NOT_HELD | CANCELLED
   "display_status": "UNLOGGED",    // + UNLOGGED (ended, still loggable), MISSED (window closed:
-                                   //   counts as not held), MOVED (cancelled because it moved)
+                                   //   counts as not held)
   "log_deadline": "2026-11-17T17:00:00+02:00",   // 24 hours after the end
   "can_log": true,                 // for the caller, right now
   "not_held_reason": "", "admin_note": "",
   "topics_covered": [11], "planned_topics": [12], "planned_topic_names": ["Energy"],
   "logged_by_name": null, "logged_at": null,
-  "moved_from": null,              // id of the cancelled original, on a moved session
-  "moved_to": null,                // {id, date, start_time, end_time} on a moved-away original
+  "was_moved": false,              // true once it has a MOVE event (the timetable colours it)
   "pending_request": null,         // change request object, below
   "latest_request": null
 }
@@ -751,12 +772,14 @@ still reads this same list.
 `GET /sessions/{id}/` adds `events` (history: `{id, action: LOG | CORRECT |
 MOVE | CANCEL, actor_name, from_status, to_status, note, created_at}`),
 `change_requests` (all, newest first), `topics` (the student's topics:
-`{id, number, name, chapter, covered_before}`) and `moved_from_detail`.
+`{id, number, name, chapter, covered_before}`). A move's MOVE event note
+reads "Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 10:00 to 11:00.
+<reason>".
 
 ### `GET /sessions/?from=&to=[&tutor=&student=&subject=&student_subject=]`
 
 Both dates required, inclusive, at most 62 days apart. Unpaginated, by date
-then time. Generates any sessions due in that range first. A tutor gets only
+then time. Read only (nothing is generated on read). A tutor gets only
 their own, whatever the filters say.
 
 ### `POST /sessions/{id}/log/`
@@ -778,9 +801,12 @@ tutor or staff). They pre-tick "topics covered" when it is logged.
 ### `POST /sessions/{id}/move/` and `.../cancel/`
 
 Staff, directly. Move: `{new_date, new_start_time, new_end_time, reason,
-allow_clash?}` -> 201 with the **new** one-off session (`moved_from` set);
-the original becomes CANCELLED (MOVED). Cancel: `{reason}`. Only a
-SCHEDULED session. The tutor is notified.
+allow_clash?}` -> 201 with the **same** session, edited in place (date,
+start, end; `slot` null, `was_moved` true, a MOVE event). A same-day change
+of times works, including a new end time alone. Moving onto another live
+session of the same student subject at the same start is a 400. Cancel:
+`{reason}`, then one replacement is added at the end. Only a SCHEDULED
+session. The tutor is notified.
 
 ### Change request object and endpoints
 
@@ -813,9 +839,7 @@ reason is on the request.
 
 Staff or the tutor. `week` is any day in it (default: this week). `{week_start,
 days: [{weekday, date, working, busy, free}]}`, each list `[{start_time,
-end_time}]`. Free = working hours minus every non-cancelled session and every
-weekly slot still reserved for an active student subject (time frees only
-after a confirmed last session).
+end_time}]`. Free = working hours minus every non-cancelled session.
 
 ### `GET /tutors/{id}/hours/?month=YYYY-MM`
 
@@ -828,7 +852,9 @@ without a rate.
 
 ### Management commands (server)
 
-- `generate_sessions [--weeks 4]`: generate sessions ahead. Idempotent, run daily.
+- `rebalance_sessions`: rebalances every ACTIVE student subject (a session
+  whose log window closed gets its replacement at the end) and ends the
+  ones whose confirmed end has passed. Idempotent, run daily.
 - `remind_unlogged_sessions`: end-of-day notification to each tutor listing
   their unlogged sessions. Idempotent per day. Scheduling them on the server
   comes later.

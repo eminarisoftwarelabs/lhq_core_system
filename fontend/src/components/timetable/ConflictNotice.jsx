@@ -1,9 +1,13 @@
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Clock, GraduationCap, UserRound } from 'lucide-react'
+import { CONFLICT_KINDS } from '../../lib/sessions'
+
+const KIND_ICONS = { CLASH: UserRound, STUDENT_CLASH: GraduationCap, OUTSIDE_WORKING_HOURS: Clock }
 
 /**
- * A booking conflict from the API (sessions.bookingConflict): each
- * clash or working-hours warning in plain words, with Cancel and - for
- * staff - Book anyway, which resends the same request with allow_clash.
+ * A booking conflict from the API (sessions.bookingConflict): each tutor
+ * clash, student clash or working-hours warning in plain words, tagged
+ * with its kind, with Cancel and - for staff - Book anyway, which resends
+ * the same request with allow_clash.
  */
 export function ConflictNotice({ conflict, busy = false, onCancel, onOverride }) {
   return (
@@ -12,10 +16,22 @@ export function ConflictNotice({ conflict, busy = false, onCancel, onOverride })
         <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
         {conflict.canOverride ? 'Check this booking' : 'This time is not free'}
       </p>
-      <ul>
-        {conflict.warnings.map((warning) => (
-          <li key={warning.message}>{warning.message}</li>
-        ))}
+      <ul className="conflict-notice__list">
+        {conflict.warnings.map((warning) => {
+          const Icon = KIND_ICONS[warning.code] ?? AlertTriangle
+          const kind = CONFLICT_KINDS[warning.code]
+          return (
+            <li key={warning.message} className="conflict-notice__item">
+              {kind && (
+                <span className="conflict-notice__kind">
+                  <Icon size={12} strokeWidth={2.25} aria-hidden="true" />
+                  {kind}
+                </span>
+              )}
+              <span>{warning.message}</span>
+            </li>
+          )
+        })}
       </ul>
       {!conflict.canOverride && <p className="form-note">Pick another time.</p>}
       <div className="conflict-notice__actions">

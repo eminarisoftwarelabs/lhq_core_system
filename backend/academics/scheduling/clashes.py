@@ -1,25 +1,28 @@
 """Double-booking and working-hours checks.
 
-A tutor is busy on a date for:
-- every session that is not CANCELLED, and
-- every weekly slot of an ACTIVE student subject that has no session on
-  that date yet ("reserved": not generated, or the planned sessions ran
-  out but no end has been confirmed). The time only becomes free after a
-  confirmed last session.
+Every session is created up front, so clashes are checked against real
+sessions only: every session that is not CANCELLED.
+
+- Tutor clash (CLASH): the tutor already teaches at an overlapping time.
+- Student clash (STUDENT_CLASH): the student already has another lesson
+  (any subject, any tutor) at an overlapping time.
+- OUTSIDE_WORKING_HOURS: the time is not inside one of the tutor's
+  working-hour blocks that day.
 
 Touching edges (one ends 16:00, the next starts 16:00) are not a clash.
-Clashes and times outside working hours are warnings, not hard errors:
-the view answers 409 with them, and staff may resend with allow_clash."""
+All three are warnings, not hard errors: the view answers 409 with them,
+staff may resend with allow_clash, a tutor may not."""
 
 from dataclasses import dataclass, field
 
 from django.db.models import Q
 
-from academics.models import Session, SessionStatus, StudentSubjectStatus, TimetableSlot
+from academics.models import Session, SessionStatus
 
 from . import times
 
 CLASH = 'CLASH'
+STUDENT_CLASH = 'STUDENT_CLASH'
 OUTSIDE_WORKING_HOURS = 'OUTSIDE_WORKING_HOURS'
 
 # Names in messages are cut to this so every message stays well inside
@@ -46,23 +49,36 @@ def subject_name(subject):
 
 @dataclass
 class Busy:
-    start: object
-    end: object
-    student_subject: object
-    session: object = None
-    slot: object = None
-    date: object = None
+    """An existing session that is in the way."""
+
+    session: object
+
+    @property
+    def start(self):
+        return self.session.start_time
+
+    @property
+    def end(self):
+        return self.session.end_time
+
+    @property
+    def date(self):
+        return self.session.date
+
+    @property
+    def student_subject(self):
+        return self.session.student_subject
 
     def as_dict(self):
         ss = self.student_subject
         return {
-            'session': self.session.pk if self.session else None,
-            'slot': self.slot.pk if self.slot else None,
+            'session': self.session.pk,
             'student_subject': ss.pk,
             'student_name': ss.student.full_name,
             'subject_name': ss.subject.display_name,
-            'date': self.date.isoformat() if self.date else None,
-            'weekday': self.date.weekday() if self.date else self.slot.weekday,
+            'tutor_name': ss.tutor.user.full_name,
+            'date': self.date.isoformat(),
+            'weekday': self.date.weekday(),
             'start_time': times.fmt_time(self.start),
             'end_time': times.fmt_time(self.end),
         }
@@ -97,92 +113,55 @@ class BookingConflict(Exception):
 # -- who is busy when -------------------------------------------------------------
 
 
-def _ss_related():
-    return ('student_subject__student', 'student_subject__subject__level', 'student_subject__tutor__user')
+def _with_names(qs):
+    return qs.select_related('student_subject__student', 'student_subject__subject__level', 'student_subject__tutor__user')
 
 
-def busy_on(tutor, day, exclude_session_ids=()):
-    """Everything that occupies `tutor` on `day`, as Busy items."""
-    sessions = list(
-        Session.objects.filter(student_subject__tutor=tutor, date=day)
+def busy_on(tutor, day):
+    """The tutor's non-cancelled sessions on `day`, sorted, as Busy items."""
+    sessions = _with_names(Session.objects.filter(student_subject__tutor=tutor, date=day)).exclude(
+        status=SessionStatus.CANCELLED
+    )
+    return [Busy(s) for s in sorted(sessions, key=lambda s: (s.start_time, s.end_time))]
+
+
+def find_clashes(tutor, student, proposals, exclude_ids=(), exclude_student_subject=None, check_student=True):
+    """For each proposed (date, start, end): the existing sessions in the
+    way. Returns (tutor_clashes, student_clashes), two lists of
+    (proposal, Busy). A session that is both the tutor's and the
+    student's is reported once, as a tutor clash.
+
+    One query however many proposals (a whole plan of sessions)."""
+    proposals = list(proposals)
+    if not proposals:
+        return [], []
+    days = {p[0] for p in proposals}
+    who = Q(student_subject__tutor=tutor)
+    if check_student:
+        who |= Q(student_subject__student=student)
+    qs = (
+        _with_names(Session.objects.filter(who, date__in=days))
         .exclude(status=SessionStatus.CANCELLED)
-        .exclude(pk__in=list(exclude_session_ids))
-        .select_related(*_ss_related())
-    )
-    # Every session on that day of any of the tutor's slots, cancelled
-    # ones included: a cancelled occurrence frees its slot for that day.
-    occupied_slots = set(
-        Session.objects.filter(student_subject__tutor=tutor, date=day, slot__isnull=False).values_list(
-            'slot_id', flat=True
-        )
-    )
-    reserved = (
-        TimetableSlot.objects.filter(
-            student_subject__tutor=tutor,
-            student_subject__status=StudentSubjectStatus.ACTIVE,
-            student_subject__start_date__lte=day,
-            weekday=day.weekday(),
-        )
-        .filter(Q(student_subject__confirmed_end_date__isnull=True) | Q(student_subject__confirmed_end_date__gte=day))
-        .exclude(pk__in=occupied_slots)
-        .select_related(*_ss_related())
-    )
-    items = [Busy(s.start_time, s.end_time, s.student_subject, session=s, date=day) for s in sessions]
-    items += [Busy(slot.start_time, slot.end_time, slot.student_subject, slot=slot, date=day) for slot in reserved]
-    return sorted(items, key=lambda b: (b.start, b.end))
-
-
-def find_clashes(tutor, day, start, end, exclude_session=None):
-    """Busy items overlapping [start, end) for `tutor` on `day`."""
-    exclude = [exclude_session.pk] if exclude_session is not None else []
-    return [b for b in busy_on(tutor, day, exclude) if times.overlaps(b.start, b.end, start, end)]
-
-
-def find_slot_clashes(tutor, weekday, start, end, exclude_slot=None, from_date=None, exclude_student_subject=None):
-    """For a weekly pattern: the tutor's other weekly slots on `weekday`
-    that overlap, plus any upcoming one-off session on that weekday that
-    overlaps. Student subjects whose confirmed end is before `from_date`
-    are ignored."""
-    from_date = max(from_date or times.today(), times.today())
-    slots = (
-        TimetableSlot.objects.filter(
-            student_subject__tutor=tutor,
-            student_subject__status=StudentSubjectStatus.ACTIVE,
-            weekday=weekday,
-            start_time__lt=end,
-            end_time__gt=start,
-        )
-        .filter(
-            Q(student_subject__confirmed_end_date__isnull=True)
-            | Q(student_subject__confirmed_end_date__gte=from_date)
-        )
-        .select_related('student_subject__student', 'student_subject__subject__level')
-    )
-    if exclude_slot is not None:
-        slots = slots.exclude(pk=exclude_slot.pk)
-    if exclude_student_subject is not None:
-        slots = slots.exclude(student_subject=exclude_student_subject)
-
-    # Django's week_day runs 1 (Sunday) to 7 (Saturday).
-    django_week_day = (weekday + 1) % 7 + 1
-    one_offs = (
-        Session.objects.filter(
-            student_subject__tutor=tutor,
-            slot__isnull=True,
-            date__gte=from_date,
-            date__week_day=django_week_day,
-            start_time__lt=end,
-            end_time__gt=start,
-        )
-        .exclude(status=SessionStatus.CANCELLED)
-        .select_related('student_subject__student', 'student_subject__subject__level')
+        .exclude(pk__in=list(exclude_ids))
     )
     if exclude_student_subject is not None:
-        one_offs = one_offs.exclude(student_subject=exclude_student_subject)
+        qs = qs.exclude(student_subject=exclude_student_subject)
 
-    items = [Busy(s.start_time, s.end_time, s.student_subject, slot=s) for s in slots]
-    items += [Busy(s.start_time, s.end_time, s.student_subject, session=s, date=s.date) for s in one_offs]
-    return items
+    by_day = {}
+    for s in qs:
+        by_day.setdefault(s.date, []).append(s)
+
+    tutor_hits, student_hits = [], []
+    for proposal in sorted(proposals):
+        day, start, end = proposal
+        for s in sorted(by_day.get(day, ()), key=lambda s: (s.start_time, s.pk)):
+            if not times.overlaps(s.start_time, s.end_time, start, end):
+                continue
+            if s.student_subject.tutor_id == tutor.pk:
+                tutor_hits.append((proposal, Busy(s)))
+            elif check_student and s.student_subject.student_id == student.pk:
+                student_hits.append((proposal, Busy(s)))
+    return tutor_hits, student_hits
 
 
 def outside_working_hours(tutor, weekday, start, end):
@@ -195,11 +174,25 @@ def outside_working_hours(tutor, weekday, start, end):
 # -- messages -------------------------------------------------------------------------
 
 
-def _clash_message(tutor, item, when):
+def _more(count):
+    if count <= 0:
+        return ''
+    return f' and on {count} more date{"" if count == 1 else "s"}'
+
+
+def _tutor_message(tutor, item, more):
     ss = item.student_subject
     return (
         f'{tutor_name(tutor)} already teaches {subject_name(ss.subject)} ({student_name(ss.student)}) '
-        f'on {when} {times.fmt_range(item.start, item.end)}.'
+        f'on {times.fmt_long_date(item.date)} {times.fmt_range(item.start, item.end)}{_more(more)}.'
+    )
+
+
+def _student_message(student, item, more):
+    ss = item.student_subject
+    return (
+        f'{student_name(student)} already has {subject_name(ss.subject)} with {tutor_name(ss.tutor)} '
+        f'on {times.fmt_long_date(item.date)} {times.fmt_range(item.start, item.end)}{_more(more)}.'
     )
 
 
@@ -210,30 +203,58 @@ def _hours_message(tutor, weekday, start, end, has_hours_that_day):
     return f'{day} {times.fmt_range(start, end)} is outside {tutor_name(tutor)}\'s working hours.'
 
 
-def slot_warnings(tutor, weekday, start, end, exclude_slot=None, from_date=None, exclude_student_subject=None):
+def _grouped(code, hits, describe):
+    """One warning per clashing weekly lesson rather than one per date: a
+    weekly slot that clashes with another weekly lesson says so once,
+    naming the first date and how many more."""
+    groups = {}
+    for _proposal, item in hits:
+        s = item.session
+        key = (s.student_subject_id, s.date.weekday(), s.start_time, s.end_time)
+        groups.setdefault(key, []).append(item)
+    return [Warning(code, describe(items[0], len(items) - 1), items) for items in groups.values()]
+
+
+def clash_warnings(tutor, student, proposals, exclude_ids=(), exclude_student_subject=None, check_student=True):
+    tutor_hits, student_hits = find_clashes(
+        tutor, student, proposals, exclude_ids, exclude_student_subject, check_student
+    )
+    return _grouped(CLASH, tutor_hits, lambda item, more: _tutor_message(tutor, item, more)) + _grouped(
+        STUDENT_CLASH, student_hits, lambda item, more: _student_message(student, item, more)
+    )
+
+
+def hours_warnings(tutor, patterns):
+    """`patterns`: (weekday, start, end) tuples; one warning each that
+    falls outside the tutor's working hours."""
     warnings = []
-    for item in find_slot_clashes(tutor, weekday, start, end, exclude_slot, from_date, exclude_student_subject):
-        when = times.fmt_date(item.date) if item.date else times.WEEKDAY_NAMES[weekday]
-        warnings.append(Warning(CLASH, _clash_message(tutor, item, when), [item]))
-    outside, has_hours = outside_working_hours(tutor, weekday, start, end)
-    if outside:
-        warnings.append(Warning(OUTSIDE_WORKING_HOURS, _hours_message(tutor, weekday, start, end, has_hours)))
+    for weekday, start, end in sorted(set(patterns)):
+        outside, has_hours = outside_working_hours(tutor, weekday, start, end)
+        if outside:
+            warnings.append(Warning(OUTSIDE_WORKING_HOURS, _hours_message(tutor, weekday, start, end, has_hours)))
     return warnings
 
 
-def session_warnings(tutor, day, start, end, exclude_session=None):
-    from .generation import generate_sessions
+def sessions_warnings(tutor, student, sessions, exclude_student_subject=None, check_student=True):
+    """Clashes for sessions that were just created (or are about to get a
+    new tutor), checked against everyone else's sessions."""
+    proposals = [(s.date, s.start_time, s.end_time) for s in sessions]
+    return clash_warnings(
+        tutor,
+        student,
+        proposals,
+        exclude_ids=[s.pk for s in sessions],
+        exclude_student_subject=exclude_student_subject,
+        check_student=check_student,
+    )
 
-    # Make sure the tutor's sessions exist up to that date before looking.
-    generate_sessions(until=day, student_subjects=list(tutor.student_subjects.values_list('pk', flat=True)))
-    warnings = [
-        Warning(CLASH, _clash_message(tutor, item, times.fmt_date(day)), [item])
-        for item in find_clashes(tutor, day, start, end, exclude_session)
-    ]
-    outside, has_hours = outside_working_hours(tutor, day.weekday(), start, end)
-    if outside:
-        warnings.append(Warning(OUTSIDE_WORKING_HOURS, _hours_message(tutor, day.weekday(), start, end, has_hours)))
-    return warnings
+
+def session_warnings(tutor, student, day, start, end, exclude_session=None):
+    """Warnings for one session at `day` `start`-`end` (a move)."""
+    exclude = [exclude_session.pk] if exclude_session is not None else []
+    return clash_warnings(tutor, student, [(day, start, end)], exclude_ids=exclude) + hours_warnings(
+        tutor, [(day.weekday(), start, end)]
+    )
 
 
 def enforce(warnings, allow):

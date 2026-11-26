@@ -11,7 +11,7 @@ from django.db import transaction
 
 from academics.models import Session, SessionAction, SessionLogEvent, SessionStatus
 
-from . import generation, state, times
+from . import rebalance, state, times
 
 WINDOW_CLOSED = 'The logging window closed 24 hours after the session. Ask admin to log it.'
 NOT_STARTED = 'You can log this session once it has started.'
@@ -118,8 +118,8 @@ def log_session(session, actor, held, reason='', topic_ids=None, admin_note=''):
 
     cancel_pending_requests(session)
     # A Not held session frees a place in the plan (one more at the end);
-    # a correction to Held may remove one.
-    generation.regenerate(session.student_subject)
+    # a correction to Held removes one from the end again.
+    rebalance.rebalance(session.student_subject)
     return session
 
 

@@ -113,9 +113,9 @@ class Topic(models.Model):
 #
 # The core record is a StudentSubject: one student taking one subject with
 # one tutor. Its TimetableSlots are the weekly pattern (Monday 16:00-17:00,
-# Thursday ...); academics.scheduling.generation turns that pattern into
-# dated Session rows, which tutors log. Business rules live in
-# academics/scheduling/, not here.
+# Thursday ...); academics.scheduling.rebalance turns that pattern into
+# dated Session rows (all of them, up front), which tutors log. Business
+# rules live in academics/scheduling/, not here.
 
 # 0=Monday ... 6=Sunday, same numbering as Python's date.weekday() and
 # accounts.WorkingHours.
@@ -212,7 +212,8 @@ class SessionStatus(models.TextChoices):
 
 class Session(models.Model):
     """One dated occurrence of a student subject. `slot` is the weekly
-    pattern it came from; null for a one-off (a moved session)."""
+    pattern it came from; null for a one-off (a moved session, edited in
+    place; its MOVE SessionLogEvent records where it came from)."""
 
     student_subject = models.ForeignKey(StudentSubject, on_delete=models.CASCADE, related_name='sessions')
     slot = models.ForeignKey(TimetableSlot, on_delete=models.SET_NULL, null=True, blank=True, related_name='sessions')
@@ -229,16 +230,18 @@ class Session(models.Model):
         'accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
     )
     logged_at = models.DateTimeField(null=True, blank=True)
-    moved_from = models.ForeignKey(
-        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='moved_to'
-    )
     # Required whenever an admin logs or corrects a session.
     admin_note = models.TextField(blank=True)
 
     class Meta:
         ordering = ['date', 'start_time', 'id']
         constraints = [
-            models.UniqueConstraint(fields=['student_subject', 'date', 'start_time'], name='unique_session_time'),
+            # A cancelled lesson never blocks a new one at the same time.
+            models.UniqueConstraint(
+                fields=['student_subject', 'date', 'start_time'],
+                condition=~models.Q(status='CANCELLED'),
+                name='unique_session_time',
+            ),
             models.CheckConstraint(condition=models.Q(start_time__lt=models.F('end_time')), name='session_start_before_end'),
         ]
         indexes = [models.Index(fields=['date', 'status'], name='session_date_status_idx')]

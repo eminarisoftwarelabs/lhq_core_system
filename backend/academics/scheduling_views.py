@@ -23,7 +23,7 @@ from clients.models import Student
 
 from . import scheduling_serializers as s
 from .models import SessionChangeStatus, StudentSubjectStatus, TimetableSlot
-from .scheduling import availability, changes, clashes, generation, hours, session_log, student_subjects, times
+from .scheduling import availability, changes, clashes, hours, session_log, student_subjects, times
 
 # Longest range one GET /sessions/ may ask for.
 MAX_RANGE_DAYS = 62
@@ -115,8 +115,8 @@ def ss_response(request, pk, code=200):
 class StudentSubjectListView(APIView):
     """GET /student-subjects/?student=&tutor=&subject=&status= - staff all,
     a tutor only their own. Unpaginated. POST (staff) creates one with its
-    weekly slots and generates its sessions; a clash is a 409 that staff
-    may override with allow_clash."""
+    weekly slots and all its sessions; a tutor or student clash is a 409
+    that staff may override with allow_clash."""
 
     permission_classes = [IsAuthenticated]
 
@@ -141,7 +141,6 @@ class StudentSubjectListView(APIView):
             if status_param not in StudentSubjectStatus.values:
                 raise ValidationError({'status': [f'Must be one of: {", ".join(StudentSubjectStatus.values)}.']})
             qs = qs.filter(status=status_param)
-        generation.generate_sessions(student_subjects=list(qs.values_list('pk', flat=True)))
         return Response(s.StudentSubjectSerializer(qs, many=True, context={'request': request}).data)
 
     @extend_schema(request=s.StudentSubjectCreateSerializer, responses={201: s.StudentSubjectSerializer})
@@ -165,8 +164,6 @@ class StudentSubjectDetailView(APIView):
 
     @extend_schema(responses=s.StudentSubjectSerializer)
     def get(self, request, pk):
-        ss = get_student_subject(request, pk)
-        generation.regenerate(ss)
         return ss_response(request, pk)
 
     @extend_schema(request=s.StudentSubjectPatchSerializer, responses=s.StudentSubjectSerializer)
@@ -200,8 +197,8 @@ class StudentSubjectSlotsView(APIView):
 
 
 class SlotDetailView(APIView):
-    """PATCH / DELETE /slots/{id}/ - staff. Future sessions of the slot are
-    regenerated; past and logged ones are kept."""
+    """PATCH / DELETE /slots/{id}/ - staff. The future pattern sessions are
+    laid out again; past, logged, cancelled and moved ones are kept."""
 
     permission_classes = [IsStaffLevel]
 
@@ -270,7 +267,6 @@ class StudentSubjectsForStudentView(APIView):
         if not Student.objects.filter(pk=pk).exists():
             raise NotFound()
         qs = s.student_subject_queryset().filter(student_id=pk)
-        generation.generate_sessions(student_subjects=list(qs.values_list('pk', flat=True)))
         return Response(s.StudentSubjectSerializer(qs, many=True, context={'request': request}).data)
 
 
@@ -298,9 +294,9 @@ def session_detail(request, pk, code=200):
 
 class SessionListView(APIView):
     """GET /sessions/?from=&to=[&tutor=&student=&subject=&student_subject=]
-    - every session in the date range (inclusive, at most 62 days),
-    generating any that are due first. Staff see all; a tutor only their
-    own (filters cannot widen that). Unpaginated."""
+    - every session in the date range (inclusive, at most 62 days). Staff
+    see all; a tutor only their own (filters cannot widen that).
+    Unpaginated."""
 
     permission_classes = [IsAuthenticated]
 
@@ -324,21 +320,17 @@ class SessionListView(APIView):
         if (last - first).days > MAX_RANGE_DAYS:
             raise ValidationError({'to': [f'Ask for at most {MAX_RANGE_DAYS} days at a time.']})
 
-        ss_qs = visible_student_subjects(request.user)
         qs = visible_sessions(request.user).filter(date__gte=first, date__lte=last)
-        # query param -> (lookup on Session, lookup on StudentSubject)
         filters = {
-            'tutor': ('student_subject__tutor_id', 'tutor_id'),
-            'student': ('student_subject__student_id', 'student_id'),
-            'subject': ('student_subject__subject_id', 'subject_id'),
-            'student_subject': ('student_subject_id', 'pk'),
+            'tutor': 'student_subject__tutor_id',
+            'student': 'student_subject__student_id',
+            'subject': 'student_subject__subject_id',
+            'student_subject': 'student_subject_id',
         }
-        for name, (session_lookup, ss_lookup) in filters.items():
+        for name, lookup in filters.items():
             value = _int_param(params, name)
             if value is not None:
-                qs = qs.filter(**{session_lookup: value})
-                ss_qs = ss_qs.filter(**{ss_lookup: value})
-        generation.generate_sessions(until=last, student_subjects=list(ss_qs.values_list('pk', flat=True)))
+                qs = qs.filter(**{lookup: value})
         moment = times.now()
         return Response(s.SessionSerializer(qs, many=True, context={'request': request, 'moment': moment}).data)
 
@@ -386,8 +378,8 @@ class SessionPlanView(APIView):
 
 
 class SessionMoveView(APIView):
-    """POST /sessions/{id}/move/ - staff, directly. Answers with the new
-    one-off session."""
+    """POST /sessions/{id}/move/ - staff, directly. The same session is
+    edited in place; answers 201 with it (was_moved true)."""
 
     permission_classes = [IsStaffLevel]
 

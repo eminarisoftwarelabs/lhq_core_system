@@ -3,9 +3,10 @@ or cancel it in advance.
 
 Staff change a session directly (move_session, cancel_session). A tutor
 asks (request_session_change) and nothing changes until staff approve;
-approving runs the same direct change. A move cancels the original
-occurrence and creates a one-off session at the new time with
-moved_from set, after a clash check."""
+approving runs the same direct change. A move edits the session in
+place (date, start, end) after a clash check, makes it a one-off
+(slot null, so later slot changes leave it alone) and records where it
+came from in a MOVE SessionLogEvent."""
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -22,7 +23,7 @@ from academics.models import (
 )
 from core.services import notify
 
-from . import clashes, generation, messages, state, times
+from . import clashes, messages, rebalance, state, times
 from .session_log import is_own
 from .student_subjects import parse_time, require_staff
 
@@ -65,6 +66,19 @@ def _tutor_user(session):
     return session.student_subject.tutor.user
 
 
+def _require_free_own_time(session, day, start):
+    """The student subject may not have two live sessions starting at the
+    same moment (the unique_session_time constraint); say so plainly
+    instead of failing on it."""
+    taken = (
+        Session.objects.filter(student_subject=session.student_subject, date=day, start_time=start)
+        .exclude(status=SessionStatus.CANCELLED)
+        .exclude(pk=session.pk)
+    )
+    if taken.exists():
+        raise ValidationError({'new_date': ['This student already has a session of this subject at that time.']})
+
+
 def _require_scheduled(session, verb):
     if session.status != SessionStatus.SCHEDULED:
         raise ValidationError({'detail': [f'Only a scheduled session can be {verb}.']})
@@ -75,7 +89,8 @@ def _require_scheduled(session, verb):
 
 @transaction.atomic
 def move_session(session, actor, new_date, new_start, new_end, reason, allow_clash=False, keep_request=None, tell_tutor=True):
-    """Returns (new session, warnings overridden)."""
+    """Moves the session to the new time, in place. Returns (session,
+    warnings overridden)."""
     require_staff(actor)
     session = _lock(session)
     _require_scheduled(session, 'moved')
@@ -84,39 +99,29 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
     if (new_date, start, end) == (session.date, session.start_time, session.end_time):
         raise ValidationError({'new_date': ['That is the session\'s current time.']})
     ss = session.student_subject
-    if Session.objects.filter(student_subject=ss, date=new_date, start_time=start).exclude(pk=session.pk).exists():
-        raise ValidationError({'new_date': ['This student already has a session of this subject at that time.']})
+    _require_free_own_time(session, new_date, start)
     warnings = clashes.enforce(
-        clashes.session_warnings(ss.tutor, new_date, start, end, exclude_session=session), allow_clash
+        clashes.session_warnings(ss.tutor, ss.student, new_date, start, end, exclude_session=session), allow_clash
     )
 
-    session.status = SessionStatus.CANCELLED
-    session.save(update_fields=['status'])
-    new = Session.objects.create(
-        student_subject=ss, slot=None, date=new_date, start_time=start, end_time=end, moved_from=session
-    )
-    new.planned_topics.set(session.planned_topics.all())
+    was = messages.when_range(session)
+    session.date, session.start_time, session.end_time = new_date, start, end
+    session.slot = None
+    session.save(update_fields=['date', 'start_time', 'end_time', 'slot'])
     SessionLogEvent.objects.create(
         session=session,
         action=SessionAction.MOVE,
         actor=actor,
         from_status=SessionStatus.SCHEDULED,
-        to_status=SessionStatus.CANCELLED,
-        note=f'Moved to {messages.when(new)}. {reason}',
-    )
-    SessionLogEvent.objects.create(
-        session=new,
-        action=SessionAction.MOVE,
-        actor=actor,
-        from_status=SessionStatus.SCHEDULED,
         to_status=SessionStatus.SCHEDULED,
-        note=f'Moved from {messages.when(session)}. {reason}',
+        note=f'Moved from {was} to {messages.when_range(session)}. {reason}',
     )
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
-        notify([_tutor_user(session)], messages.session_moved(session, new), messages.TUTOR_TIMETABLE_LINK)
-    generation.regenerate(ss)
-    return new, warnings
+        notify([_tutor_user(session)], messages.session_moved(was, session), messages.TUTOR_TIMETABLE_LINK)
+    # A move into the far past leaves it unloggable; keep the plan whole.
+    rebalance.rebalance(ss)
+    return session, warnings
 
 
 @transaction.atomic
@@ -140,7 +145,7 @@ def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True):
         notify([_tutor_user(session)], messages.session_cancelled(session), messages.TUTOR_TIMETABLE_LINK)
     # A cancelled session does not use up the plan: one more is added at
     # the end.
-    generation.regenerate(session.student_subject)
+    rebalance.rebalance(session.student_subject)
     return session
 
 
@@ -173,8 +178,12 @@ def request_session_change(session, actor, kind, reason, new_date=None, new_star
             raise ValidationError({'new_date': ['That is the session\'s current time.']})
         if times.at(day, start) <= moment:
             raise ValidationError({'new_date': ['The new time must be in the future.']})
-        tutor = session.student_subject.tutor
-        clashes.enforce(clashes.session_warnings(tutor, day, start, end, exclude_session=session), allow=False)
+        _require_free_own_time(session, day, start)
+        ss = session.student_subject
+        # Tutors cannot override a clash, theirs or the student's.
+        clashes.enforce(
+            clashes.session_warnings(ss.tutor, ss.student, day, start, end, exclude_session=session), allow=False
+        )
         fields = {'new_date': day, 'new_start_time': start, 'new_end_time': end}
 
     change = SessionChangeRequest.objects.create(

@@ -193,14 +193,23 @@ describe('SessionPanel: changes', () => {
   it('lets staff move with Book anyway after a clash warning', async () => {
     mockUseAuth.mockReturnValue({ user: ADMIN_USER, isStaffLevel: true })
     const session = makeSessionDetail({ date: '2026-11-23' })
+    // A move edits the same session in place (same id) and records a MOVE event.
     const moved = makeSessionDetail({
-      id: 202,
       date: '2026-11-24',
-      moved_from: 101,
-      moved_from_detail: { id: 101, date: '2026-11-23', start_time: '16:00', end_time: '17:00' },
+      was_moved: true,
+      events: [
+        {
+          id: 1,
+          action: 'MOVE',
+          actor_name: 'Admin',
+          from_status: 'SCHEDULED',
+          to_status: 'SCHEDULED',
+          note: 'Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 16:00 to 17:00. Room',
+          created_at: '2026-11-18T10:00:00+02:00',
+        },
+      ],
     })
-    // The panel follows the move to the new session's id.
-    mockGet.mockImplementation((id) => Promise.resolve(id === 202 ? moved : session))
+    mockGet.mockResolvedValue(session)
     mockMove.mockRejectedValueOnce(conflictError(ApiError)).mockResolvedValueOnce(moved)
     const { onChanged } = renderPanel()
 
@@ -212,7 +221,8 @@ describe('SessionPanel: changes', () => {
 
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(mockMove).toHaveBeenLastCalledWith(101, expect.objectContaining({ reason: 'Room' }), true)
-    expect(await screen.findByText('Moved from')).toBeInTheDocument()
+    expect(await screen.findByText('Moved')).toBeInTheDocument()
+    expect(screen.getAllByText('Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 16:00 to 17:00. Room').length).toBeGreaterThan(0)
   })
 
   it('Cancel on a clash warning goes back without saving', async () => {

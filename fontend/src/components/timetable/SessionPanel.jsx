@@ -405,7 +405,6 @@ function HistorySection({ session }) {
  */
 export function SessionPanel({ sessionId, onClose, onChanged }) {
   const { user, isStaffLevel } = useAuth()
-  const [currentId, setCurrentId] = useState(sessionId)
   const [session, setSession] = useState(null)
   const [error, setError] = useState(null)
   const [mode, setMode] = useState(null) // 'MOVE' | 'CANCEL' | null
@@ -414,7 +413,7 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
   useEffect(() => {
     let cancelled = false
     sessionsApi
-      .get(currentId)
+      .get(sessionId)
       .then((res) => {
         if (!cancelled) setSession(res)
       })
@@ -424,11 +423,10 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
     return () => {
       cancelled = true
     }
-  }, [currentId, reloadKey])
+  }, [sessionId, reloadKey])
 
   function handleDone(updated) {
     setMode(null)
-    if (updated.id !== currentId) setCurrentId(updated.id)
     setSession(updated)
     onChanged?.()
   }
@@ -448,6 +446,8 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
   }
 
   const own = isOwnSession(session, user)
+  // A move edits the session in place; its MOVE event says from where.
+  const lastMove = session.was_moved ? session.events.findLast((e) => e.action === 'MOVE') : null
   const scheduled = session.status === 'SCHEDULED'
   // Planning is for what's ahead; a past session is logged, not planned.
   const canPlan = scheduled && isUpcoming(session) && (isStaffLevel || own)
@@ -473,20 +473,10 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
         <dd>{session.tutor.name}</dd>
         <dt>Mode</dt>
         <dd>{MODE_LABELS[session.mode] ?? session.mode}</dd>
-        {session.moved_from_detail && (
+        {lastMove && (
           <>
-            <dt>Moved from</dt>
-            <dd>{when(session.moved_from_detail)}</dd>
-          </>
-        )}
-        {session.moved_to && (
-          <>
-            <dt>Moved to</dt>
-            <dd>
-              <button type="button" className="button--ghost button--compact" onClick={() => setCurrentId(session.moved_to.id)}>
-                {when(session.moved_to)}
-              </button>
-            </dd>
+            <dt>Moved</dt>
+            <dd>{lastMove.note}</dd>
           </>
         )}
         {session.logged_by_name && (

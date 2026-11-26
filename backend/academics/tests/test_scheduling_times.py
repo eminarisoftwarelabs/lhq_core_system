@@ -96,7 +96,6 @@ class DerivedStateTests(SimpleTestCase):
 
     def setUp(self):
         self.session = fake_session(date(2026, 11, 16), '16:00', '17:00')
-        self.session.moved_to = SimpleNamespace(exists=lambda: False)
 
     def status_at(self, day, clock):
         return state.display_status(self.session, local(date(2026, 11, day), time.fromisoformat(clock)))
@@ -117,7 +116,7 @@ class DerivedStateTests(SimpleTestCase):
         self.session.status = SessionStatus.HELD
         self.assertEqual(self.status_at(30, '09:00'), SessionStatus.HELD)
 
-    def test_cancelled_by_a_move_reads_as_moved(self):
+    def test_cancelled_reads_as_cancelled_and_moved_is_not_a_status(self):
         self.session.status = SessionStatus.CANCELLED
-        self.assertEqual(state.display_status(self.session, moved_away=True), state.MOVED)
-        self.assertEqual(state.display_status(self.session, moved_away=False), SessionStatus.CANCELLED)
+        self.assertEqual(state.display_status(self.session), SessionStatus.CANCELLED)
+        self.assertNotIn('MOVED', state.DISPLAY_STATUSES)

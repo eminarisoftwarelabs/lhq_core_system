@@ -24,6 +24,31 @@ describe('ConflictNotice', () => {
     expect(onOverride).toHaveBeenCalled()
   })
 
+  it('shows a student clash next to a tutor clash, each tagged with its kind', () => {
+    render(
+      <ConflictNotice
+        conflict={{
+          message: 'x',
+          canOverride: true,
+          warnings: [
+            { code: 'CLASH', message: 'Mr Banda already teaches IGCSE Physics (Ann) on Monday 30 November 16:00 to 17:00.' },
+            {
+              code: 'STUDENT_CLASH',
+              message: 'Thoko already has IGCSE Mathematics with Mrs Phiri on Monday 30 November 16:00 to 17:00.',
+            },
+          ],
+        }}
+        onCancel={vi.fn()}
+        onOverride={vi.fn()}
+      />,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Tutor busy')
+    expect(items[1]).toHaveTextContent('Student busy')
+    expect(items[1]).toHaveTextContent('Thoko already has IGCSE Mathematics with Mrs Phiri on Monday 30 November 16:00 to 17:00.')
+    expect(screen.getByRole('button', { name: 'Book anyway' })).toBeInTheDocument()
+  })
+
   it('offers no override when it is not allowed', () => {
     render(<ConflictNotice conflict={conflict(false)} onCancel={vi.fn()} onOverride={vi.fn()} />)
     expect(screen.getByText('Pick another time.')).toBeInTheDocument()

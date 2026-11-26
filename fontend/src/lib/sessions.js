@@ -7,8 +7,10 @@ import { toMinutes } from './timetableGrid'
 
 // display_status from the API (backend academics/scheduling/state.py).
 // SCHEDULED, HELD, NOT_HELD and CANCELLED are stored; UNLOGGED (ended,
-// still loggable), MISSED (log window closed, counts as Not held) and
-// MOVED (cancelled because it moved) are derived.
+// still loggable) and MISSED (log window closed, counts as Not held) are
+// derived. MOVED is not an API status: a move edits the session in place
+// and sets was_moved, and sessionTone() colours an upcoming moved session
+// with it (the legend's "Moved").
 export const STATUS_META = {
   SCHEDULED: { label: 'Scheduled', tone: 'scheduled' },
   UNLOGGED: { label: 'Unlogged', tone: 'unlogged' },
@@ -17,6 +19,13 @@ export const STATUS_META = {
   NOT_HELD: { label: 'Not held', tone: 'not-held' },
   CANCELLED: { label: 'Cancelled', tone: 'cancelled' },
   MOVED: { label: 'Moved', tone: 'moved' },
+}
+
+// Conflict warning codes from the API (backend scheduling/clashes.py).
+export const CONFLICT_KINDS = {
+  CLASH: 'Tutor busy',
+  STUDENT_CLASH: 'Student busy',
+  OUTSIDE_WORKING_HOURS: 'Working hours',
 }
 
 // Legend order on the timetable.
@@ -28,6 +37,13 @@ export function statusLabel(status) {
 
 export function statusTone(status) {
   return STATUS_META[status]?.tone ?? 'scheduled'
+}
+
+/** The colour of a session block: its status, except that an upcoming
+ * session that was moved reads as Moved. Once logged it shows its log. */
+export function sessionTone(session) {
+  if (session.was_moved && session.display_status === 'SCHEDULED') return 'moved'
+  return statusTone(session.display_status)
 }
 
 export const MODE_LABELS = { IN_PERSON: 'In person', ONLINE: 'Online' }
