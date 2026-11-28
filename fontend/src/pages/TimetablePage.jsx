@@ -2,9 +2,11 @@ import { CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck } from 'lucide
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { SessionAlertMenu } from '../components/timetable/SessionAlertMenu'
 import { SessionPanel } from '../components/timetable/SessionPanel'
 import { SessionWeekGrid } from '../components/timetable/SessionWeekGrid'
 import { sessionChangeRequestsApi, sessionsApi, studentSubjectsApi, tutorsApi } from '../lib/api'
+import { parseDateOnly } from '../lib/dateWindow'
 import { errorText, LEGEND, statusLabel, statusTone, toGridItems, weekEnd } from '../lib/sessions'
 import { gridBounds, toMinutes, WEEKDAYS } from '../lib/timetableGrid'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -46,6 +48,10 @@ export function TimetablePage() {
   const [free, setFree] = useState(null)
   const [options, setOptions] = useState({ tutors: [], subjects: [], students: [] })
   const [pendingCount, setPendingCount] = useState(null)
+  // Every unlogged session (and, for staff, every missed log), whatever
+  // week is on screen: one from last Sunday can still be unlogged today.
+  const [unlogged, setUnlogged] = useState([])
+  const [missed, setMissed] = useState([])
   const [reload, setReload] = useState(0)
   const todayIndex = todayIndexFor(week, now)
   const [mobileDay, setMobileDay] = useState(todayIndex ?? 0)
@@ -107,6 +113,23 @@ export function TimetablePage() {
   }, [isStaffLevel, tutorId, week, reload])
 
   useEffect(() => {
+    let cancelled = false
+    const scope = isStaffLevel && filters.tutor ? { tutor: filters.tutor } : {}
+    const fetchState = (state, set) =>
+      sessionsApi
+        .list({ state, ...scope })
+        .then((res) => {
+          if (!cancelled) set(res)
+        })
+        .catch(() => {})
+    fetchState('unlogged', setUnlogged)
+    if (isStaffLevel) fetchState('missed', setMissed)
+    return () => {
+      cancelled = true
+    }
+  }, [isStaffLevel, filters.tutor, reload])
+
+  useEffect(() => {
     if (!isStaffLevel) return undefined
     let cancelled = false
     studentSubjectsApi
@@ -137,7 +160,13 @@ export function TimetablePage() {
   const bounds = gridBounds([...items, ...freeItems])
   const relative = relativeWeekLabel(week, now)
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
-  const unlogged = (sessions ?? []).filter((s) => s.display_status === 'UNLOGGED').length
+
+  // Opens a session from the unlogged / missed lists, moving the grid to
+  // its week first if it is not the one on screen.
+  function openFromList(session) {
+    const target = weekStartOf(parseDateOnly(session.date))
+    setParam({ session: session.id, week: target === weekStartOf(now) ? null : target })
+  }
 
   return (
     <div className="page page--timetable">
@@ -171,11 +200,8 @@ export function TimetablePage() {
         </div>
 
         <div className="tt-toolbar__actions">
-          {unlogged > 0 && (
-            <span className="tt-stat tt-stat--warning">
-              {unlogged} unlogged
-            </span>
-          )}
+          <SessionAlertMenu kind="unlogged" sessions={unlogged} showTutor={isStaffLevel} onOpen={openFromList} now={now} />
+          {isStaffLevel && <SessionAlertMenu kind="missed" sessions={missed} showTutor onOpen={openFromList} now={now} />}
           {isStaffLevel && (
             <Link className="button button--secondary" to="/timetable/requests">
               <ClipboardCheck size={16} strokeWidth={1.75} aria-hidden="true" />

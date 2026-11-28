@@ -6,7 +6,7 @@ and requests; anything else is a 404 (existence hidden), the same
 convention as the Feature 1 tutor views."""
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -23,10 +23,13 @@ from clients.models import Student
 
 from . import scheduling_serializers as s
 from .models import SessionChangeStatus, StudentSubjectStatus, TimetableSlot
-from .scheduling import availability, changes, clashes, hours, session_log, student_subjects, times
+from .scheduling import availability, changes, clashes, hours, session_log, state, student_subjects, times
 
 # Longest range one GET /sessions/ may ask for.
 MAX_RANGE_DAYS = 62
+# Move suggestions: two weeks by default, at most four.
+MOVE_OPTIONS_DEFAULT_DAYS = 14
+MOVE_OPTIONS_MAX_DAYS = 28
 
 
 @contextmanager
@@ -296,14 +299,19 @@ class SessionListView(APIView):
     """GET /sessions/?from=&to=[&tutor=&student=&subject=&student_subject=]
     - every session in the date range (inclusive, at most 62 days). Staff
     see all; a tutor only their own (filters cannot widen that).
-    Unpaginated."""
+    Unpaginated.
+
+    &state=unlogged|missed narrows to ended SCHEDULED sessions inside or
+    past the 24 hour log window; with a state, from/to are optional (the
+    toolbar count covers every week, not just the one on screen)."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
         parameters=[
-            OpenApiParameter('from', str, required=True, description='YYYY-MM-DD'),
-            OpenApiParameter('to', str, required=True, description='YYYY-MM-DD, inclusive'),
+            OpenApiParameter('from', str, description='YYYY-MM-DD (required unless state is given)'),
+            OpenApiParameter('to', str, description='YYYY-MM-DD, inclusive (required unless state is given)'),
+            OpenApiParameter('state', str, description='unlogged or missed'),
             OpenApiParameter('tutor', int, description='Tutor profile id.'),
             OpenApiParameter('student', int),
             OpenApiParameter('subject', int),
@@ -313,14 +321,25 @@ class SessionListView(APIView):
     )
     def get(self, request):
         params = request.query_params
-        first = _date_param(params, 'from', required=True)
-        last = _date_param(params, 'to', required=True)
-        if last < first:
-            raise ValidationError({'to': ['Must be on or after from.']})
-        if (last - first).days > MAX_RANGE_DAYS:
-            raise ValidationError({'to': [f'Ask for at most {MAX_RANGE_DAYS} days at a time.']})
+        moment = times.now()
+        state_name = params.get('state') or None
+        if state_name is not None and state_name not in state.STATE_FILTERS:
+            raise ValidationError({'state': [f'Must be one of: {", ".join(state.STATE_FILTERS)}.']})
+        first = _date_param(params, 'from', required=state_name is None)
+        last = _date_param(params, 'to', required=state_name is None)
+        if first and last:
+            if last < first:
+                raise ValidationError({'to': ['Must be on or after from.']})
+            if (last - first).days > MAX_RANGE_DAYS:
+                raise ValidationError({'to': [f'Ask for at most {MAX_RANGE_DAYS} days at a time.']})
 
-        qs = visible_sessions(request.user).filter(date__gte=first, date__lte=last)
+        qs = visible_sessions(request.user)
+        if first:
+            qs = qs.filter(date__gte=first)
+        if last:
+            qs = qs.filter(date__lte=last)
+        if state_name:
+            qs = qs.filter(state.state_q(state_name, moment))
         filters = {
             'tutor': 'student_subject__tutor_id',
             'student': 'student_subject__student_id',
@@ -331,7 +350,6 @@ class SessionListView(APIView):
             value = _int_param(params, name)
             if value is not None:
                 qs = qs.filter(**{lookup: value})
-        moment = times.now()
         return Response(s.SessionSerializer(qs, many=True, context={'request': request, 'moment': moment}).data)
 
 
@@ -396,6 +414,50 @@ class SessionMoveView(APIView):
             ),
         )
         return error or session_detail(request, result[0].pk, 201)
+
+
+class SessionMoveOptionsView(APIView):
+    """GET /sessions/{id}/move-options/?from=&to= - free times to move the
+    session to (default the next 14 days, at most 28). Staff any session;
+    a tutor their own."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[OpenApiParameter('from', str, description='YYYY-MM-DD, default today'), OpenApiParameter('to', str)],
+        responses={200: dict},
+    )
+    def get(self, request, pk):
+        session = get_session(request, pk)
+        params = request.query_params
+        first = _date_param(params, 'from') or times.today()
+        last = _date_param(params, 'to') or first + timedelta(days=MOVE_OPTIONS_DEFAULT_DAYS - 1)
+        if last < first:
+            raise ValidationError({'to': ['Must be on or after from.']})
+        if (last - first).days + 1 > MOVE_OPTIONS_MAX_DAYS:
+            raise ValidationError({'to': [f'Ask for at most {MOVE_OPTIONS_MAX_DAYS} days at a time.']})
+        with as_api_errors():
+            changes.require_movable(session)
+        options = availability.move_options(session, first, last)
+        return Response({'from': first, 'to': last, **options})
+
+
+class SessionCheckMoveView(APIView):
+    """POST /sessions/{id}/check-move/ {new_date, new_start_time,
+    new_end_time} - a dry run of the move checks. Saves nothing. 200
+    {ok, warnings, can_override}."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.CheckMoveSerializer, responses={200: dict})
+    def post(self, request, pk):
+        session = get_session(request, pk)
+        body = s.CheckMoveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
+        with as_api_errors():
+            result = changes.check_move(session, request.user, d['new_date'], d['new_start_time'], d['new_end_time'])
+        return Response(result)
 
 
 class SessionCancelView(APIView):

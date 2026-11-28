@@ -102,6 +102,7 @@ describe('timetable: no hardcoded colors in the new rules', () => {
     '.countdown',
     '.time-compare',
     '.month-nav',
+    '.move-picker',
   ]
   const COLOR_PROPS = /^(color|background|background-color|border|border-color|border-left|border-left-color|text-decoration-color|box-shadow|outline|--tone)$/
 
@@ -112,4 +113,40 @@ describe('timetable: no hardcoded colors in the new rules', () => {
       .filter((line) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(line))
     expect(offenders).toEqual([])
   })
+})
+
+describe('timetable: unlogged sessions stand out', () => {
+  const washOf = (selector) => Number(/var\(--tone\) (\d+)%/.exec(decl(selector, 'background') ?? '')?.[1])
+
+  it('has a stronger wash than other blocks and a full border, and the legend matches', () => {
+    expect(washOf('.tt-session--unlogged')).toBeGreaterThanOrEqual(20)
+    expect(washOf('.tt-session--unlogged')).toBeGreaterThan(mixPercent('.tt-session'))
+    expect(decl('.tt-session--unlogged', 'border')).toBe('1px solid var(--tone)')
+    expect(decl('.tt-legend__swatch--unlogged', 'background')).toBe(decl('.tt-session--unlogged', 'background'))
+    expect(decl('.tt-legend__swatch--unlogged', 'border')).toBe('1px solid var(--tone)')
+  })
+
+  for (const [name, theme] of THEME_CASES) {
+    it(`keeps every line of an unlogged block readable in ${name}`, () => {
+      const paint = mix(token('--status-unlogged', theme), washOf('.tt-session--unlogged'), token('--bg-surface', theme))
+      expect(decl('.tt-session--unlogged .tt-session__meta', 'color')).toBe('var(--text-primary)')
+      expect(decl('.tt-session--unlogged .tt-session__time', 'color')).toBe('var(--text-primary)')
+      expect(contrastRatio(token('--text-primary', theme), paint)).toBeGreaterThanOrEqual(4.5)
+      // The badge draws its label on the surface, not on the amber.
+      expect(decl('.tt-session__badge', 'color')).toBe('var(--text-primary)')
+      expect(decl('.tt-session__badge', 'background')).toBe('var(--bg-surface)')
+    })
+
+    it(`keeps the unlogged and missed toolbar buttons readable in ${name}`, () => {
+      const toggle = '.tt-toolbar .tt-alert__toggle'
+      expect(decl(toggle, 'color')).toBe('var(--text-primary)')
+      for (const tone of ['unlogged', 'missed']) {
+        // Hover is the strongest wash.
+        const paint = mix(token(`--status-${tone}`, theme), washOf(`${toggle}:hover`), token('--bg-surface', theme))
+        expect(contrastRatio(token('--text-primary', theme), paint), tone).toBeGreaterThanOrEqual(4.5)
+      }
+      // "Closes soon" in the list.
+      expect(contrastRatio(token('--warning', theme), token('--bg-surface', theme))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
 })

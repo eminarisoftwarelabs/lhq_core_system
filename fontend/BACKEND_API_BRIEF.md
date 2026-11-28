@@ -601,12 +601,14 @@ Creating a student subject, adding or changing a weekly slot, changing the
 start date or tutor, moving a session, a tutor's move request and approving
 a move are clash-checked against real sessions (every non-cancelled one;
 for a slot, every date it produces) and the tutor's working hours. Touching
-edges are fine. Three kinds of warning:
+edges are fine. Kinds of warning:
 
 - `CLASH`: the tutor already teaches at an overlapping time.
 - `STUDENT_CLASH`: the student already has another lesson (any subject, any
   tutor) at an overlapping time.
 - `OUTSIDE_WORKING_HOURS`.
+- `PAST_TIME` (moves only): the new time has already started. Staff can
+  book through it; a tutor's request is refused with a 400.
 
 A weekly lesson clashing with another weekly lesson is one warning naming the
 first date and how many more. A problem answers **409**:
@@ -776,11 +778,20 @@ MOVE | CANCEL, actor_name, from_status, to_status, note, created_at}`),
 reads "Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 10:00 to 11:00.
 <reason>".
 
-### `GET /sessions/?from=&to=[&tutor=&student=&subject=&student_subject=]`
+### `GET /sessions/?from=&to=[&tutor=&student=&subject=&student_subject=&state=]`
 
 Both dates required, inclusive, at most 62 days apart. Unpaginated, by date
 then time. Read only (nothing is generated on read). A tutor gets only
 their own, whatever the filters say.
+
+`state=unlogged`: SCHEDULED sessions that have ended and are still inside
+the 24 hour log window (`display_status` UNLOGGED). `state=missed`:
+SCHEDULED sessions past the window (MISSED). With `state`, `from` and `to`
+are optional, so one call covers every week; the other filters still apply
+(400 for any other `state`). The timetable toolbar uses these for its
+**N unlogged** button (everyone) and **N missed** button (staff), each
+opening a list of the sessions (`SessionAlertMenu`); the tutor filter
+narrows both.
 
 ### `POST /sessions/{id}/log/`
 
@@ -807,6 +818,51 @@ of times works, including a new end time alone. Moving onto another live
 session of the same student subject at the same start is a 400. Cancel:
 `{reason}`, then one replacement is added at the end. Only a SCHEDULED
 session. The tutor is notified.
+
+### `GET /sessions/{id}/move-options/?from=YYYY-MM-DD&to=YYYY-MM-DD`
+
+Free times to move a session to. Staff: any session; a tutor: their own
+(404 otherwise). `from` defaults to today, `to` to `from` + 13 days; at
+most 28 days (400 if more). 400 if the session is not SCHEDULED or has
+already started.
+
+A time is offered when it has the session's length, lies inside the tutor's
+working hours, overlaps no other non-cancelled lesson of the tutor or of
+the student (any subject, any tutor; touching edges are fine), starts after
+now, is not after the student subject's `confirmed_end_date` and is not the
+session's current time. Start times are on 30 minute boundaries. Days with
+nothing free are left out.
+
+```jsonc
+{
+  "from": "2026-11-18", "to": "2026-12-01",
+  "length_minutes": 60,
+  "days": [{ "date": "2026-12-01", "times": [{ "start": "14:00", "end": "15:00" }, { "start": "14:30", "end": "15:30" }] }],
+  "note": "No working hours set for this tutor."   // only when the tutor has none; days is then []
+}
+```
+
+### `POST /sessions/{id}/check-move/`
+
+`{new_date, new_start_time, new_end_time}`: a dry run of the move checks,
+for the live check while a time is typed by hand. Saves nothing. Same
+permissions as move-options. Always 200 (400 only for a malformed body or
+an unmovable session):
+
+```jsonc
+{ "ok": true, "warnings": [], "can_override": false }
+{ "ok": false, "warnings": [ /* the same items as the 409 of a real move */ ], "can_override": true }
+```
+
+`can_override` is true when staff could book through every warning (Book
+anyway). Tutors never can. A move that would be refused outright (the
+session's current time, or another session of the same subject already
+starts then) comes back as one `NOT_POSSIBLE` warning with
+`can_override: false`.
+
+UI: `MoveTimePicker` in the move dialog (staff) and Ask to move (tutor).
+Suggested times by day, Show next week (to 28 days), Pick another time with
+the check after a 400ms pause.
 
 ### Change request object and endpoints
 

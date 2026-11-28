@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/apiClient'
 import {
   bookingConflict,
   CHANGE_STATUS_LABELS,
+  checkAllowsSubmit,
   errorText,
   formatDate,
   formatShortDay,
@@ -16,9 +17,9 @@ import {
   statusLabel,
 } from '../../lib/sessions'
 import { useToast } from '../toast/useToast'
-import { DatePickerField } from '../ui/DatePickerField'
 import { Dialog } from '../ui/Dialog'
 import { ConflictNotice } from './ConflictNotice'
+import { MoveTimePicker } from './MoveTimePicker'
 import { StatusPill } from './StatusPill'
 import { TopicChecklist } from './TopicChecklist'
 
@@ -190,41 +191,6 @@ function PlanSection({ session, onDone }) {
 
 // -- Move / cancel (staff directly, tutor by request) ------------------------------
 
-function NewTimeFields({ idBase, value, onChange, disabled }) {
-  return (
-    <div className="session-times">
-      <div className="field">
-        <label htmlFor={`${idBase}-date`}>New date</label>
-        <DatePickerField id={`${idBase}-date`} value={value.date} onChange={(date) => onChange({ ...value, date })} />
-      </div>
-      <div className="field">
-        <label htmlFor={`${idBase}-start`}>Start</label>
-        <input
-          id={`${idBase}-start`}
-          type="time"
-          step="300"
-          required
-          value={value.start}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, start: e.target.value })}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor={`${idBase}-end`}>End</label>
-        <input
-          id={`${idBase}-end`}
-          type="time"
-          step="300"
-          required
-          value={value.end}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, end: e.target.value })}
-        />
-      </div>
-    </div>
-  )
-}
-
 /**
  * kind 'MOVE' or 'CANCEL'. As staff it changes the session straight away
  * (with clash warnings and Book anyway); as the tutor it sends a request.
@@ -232,18 +198,23 @@ function NewTimeFields({ idBase, value, onChange, disabled }) {
 function ChangeForm({ session, kind, asStaff, onDone, onBack }) {
   const idBase = useId()
   const { showToast } = useToast()
-  const [time, setTime] = useState({ date: session.date, start: session.start_time, end: session.end_time })
+  // The new time ({date, start, end}), picked from the suggestions or
+  // typed by hand; null until one is chosen.
+  const [time, setTime] = useState(null)
+  const [check, setCheck] = useState(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [conflict, setConflict] = useState(null)
   const move = kind === 'MOVE'
+  const timeReady = Boolean(time?.date && time.start && time.end && time.start < time.end)
+  const blocked = move && (!timeReady || !checkAllowsSubmit(check))
 
   async function send(allowClash = false) {
     setBusy(true)
     setError(null)
     try {
-      const payload = { new_date: time.date, new_start_time: time.start, new_end_time: time.end, reason }
+      const payload = move ? { new_date: time.date, new_start_time: time.start, new_end_time: time.end, reason } : { reason }
       let updated
       if (asStaff) {
         updated = move ? await sessionsApi.move(session.id, payload, allowClash) : await sessionsApi.cancel(session.id, reason)
@@ -277,7 +248,19 @@ function ChangeForm({ session, kind, asStaff, onDone, onBack }) {
         {title}
       </h3>
       {!asStaff && <p className="form-note">Nothing changes until admin approves.</p>}
-      {move && <NewTimeFields idBase={idBase} value={time} onChange={setTime} disabled={busy} />}
+      {move && (
+        <MoveTimePicker
+          session={session}
+          asStaff={asStaff}
+          value={time}
+          onChange={(next) => {
+            setTime(next)
+            setConflict(null)
+          }}
+          onCheck={setCheck}
+          disabled={busy}
+        />
+      )}
       <div className="field field--required">
         <label htmlFor={`${idBase}-reason`}>Reason</label>
         <textarea id={`${idBase}-reason`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy} />
@@ -295,7 +278,7 @@ function ChangeForm({ session, kind, asStaff, onDone, onBack }) {
           <button type="button" className="button button--secondary" onClick={onBack} disabled={busy}>
             Back
           </button>
-          <button type="submit" className={move ? undefined : 'button button--danger'} disabled={busy || !reason.trim() || (move && !time.date)}>
+          <button type="submit" className={move ? undefined : 'button button--danger'} disabled={busy || !reason.trim() || blocked}>
             {busy ? 'Saving…' : asStaff ? (move ? 'Move session' : 'Cancel session') : 'Send request'}
           </button>
         </div>

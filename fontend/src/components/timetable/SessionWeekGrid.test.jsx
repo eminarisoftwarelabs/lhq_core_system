@@ -42,6 +42,21 @@ describe('SessionWeekGrid', () => {
     expect(block.style.height).toBe('calc(25%)')
   })
 
+  it('marks an unlogged block with a clock and the word Unlogged, and keeps only the colour when compact', () => {
+    renderGrid([
+      makeSession({ id: 1, date: '2026-11-16', start_time: '14:00', end_time: '15:00', display_status: 'UNLOGGED' }),
+      makeSession({ id: 2, date: '2026-11-17', start_time: '14:00', end_time: '14:30', display_status: 'UNLOGGED' }),
+      makeSession({ id: 3, date: '2026-11-18', start_time: '14:00', end_time: '15:00', display_status: 'SCHEDULED' }),
+    ])
+    const full = within(screen.getByTestId('tt-day-0')).getByRole('button').closest('.tt-session')
+    expect(full).toHaveClass('tt-session--unlogged')
+    expect(within(full).getByText('Unlogged')).toHaveClass('tt-session__badge')
+    expect(full.querySelector('.tt-session__badge svg')).not.toBeNull()
+    // Compact blocks keep the badge in the markup; CSS hides it for space.
+    expect(within(screen.getByTestId('tt-day-1')).getByRole('button').closest('.tt-session')).toHaveClass('tt-session--unlogged', 'tt-session--compact')
+    expect(within(screen.getByTestId('tt-day-2')).queryByText('Unlogged')).not.toBeInTheDocument()
+  })
+
   it('shows tutor names only when asked, and puts overlapping sessions side by side', () => {
     renderGrid(
       [

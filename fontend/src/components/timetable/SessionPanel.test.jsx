@@ -12,6 +12,8 @@ const mockMove = vi.fn()
 const mockCancel = vi.fn()
 const mockRequest = vi.fn()
 const mockWithdraw = vi.fn()
+const mockOptions = vi.fn()
+const mockCheck = vi.fn()
 
 vi.mock('../../lib/api', () => ({
   sessionsApi: {
@@ -21,6 +23,8 @@ vi.mock('../../lib/api', () => ({
     move: (...a) => mockMove(...a),
     cancel: (...a) => mockCancel(...a),
     requestChange: (...a) => mockRequest(...a),
+    moveOptions: (...a) => mockOptions(...a),
+    checkMove: (...a) => mockCheck(...a),
   },
   sessionChangeRequestsApi: { withdraw: (...a) => mockWithdraw(...a) },
 }))
@@ -39,8 +43,14 @@ function renderPanel(props = {}) {
   return { onChanged, onClose }
 }
 
+const FREE_TIMES = {
+  length_minutes: 60,
+  days: [{ date: '2026-11-24', times: [{ start: '10:00', end: '11:00' }, { start: '16:00', end: '17:00' }] }],
+}
+
 beforeEach(() => {
   mockUseAuth.mockReturnValue({ user: TUTOR_USER, isStaffLevel: false })
+  mockOptions.mockResolvedValue(FREE_TIMES)
   // Wednesday 18 Nov 2026, noon (local). Only Date is faked.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 18, 12, 0))
@@ -161,15 +171,17 @@ describe('SessionPanel: changes', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ask to move/ }))
     const form = screen.getByRole('form', { name: 'Ask to move' })
     expect(within(form).getByText('Nothing changes until admin approves.')).toBeInTheDocument()
-    fireEvent.change(within(form).getByLabelText('Start'), { target: { value: '10:00' } })
-    fireEvent.change(within(form).getByLabelText('End'), { target: { value: '11:00' } })
     fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'Exam' } })
+    // Nothing picked yet.
+    expect(within(form).getByRole('button', { name: 'Send request' })).toBeDisabled()
+    fireEvent.click(await within(form).findByRole('button', { name: 'Tue 24 Nov 10:00 to 11:00' }))
+    expect(within(form).getByText('Move to Tue 24 Nov, 10:00 to 11:00')).toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: 'Send request' }))
 
     expect((await screen.findByText(/Waiting for approval/)).closest('.session-note')).toHaveTextContent('move to Tue 24 Nov 10:00–11:00')
     expect(mockRequest).toHaveBeenCalledWith(101, {
       kind: 'MOVE',
-      new_date: '2026-11-23',
+      new_date: '2026-11-24',
       new_start_time: '10:00',
       new_end_time: '11:00',
       reason: 'Exam',
@@ -183,11 +195,54 @@ describe('SessionPanel: changes', () => {
     renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Ask to move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'x' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
     const notice = await screen.findByRole('alert')
     expect(notice).toHaveTextContent('Mr Banda already teaches IGCSE Physics')
     expect(within(notice).queryByRole('button', { name: 'Book anyway' })).not.toBeInTheDocument()
+  })
+
+  it('a tutor cannot send a typed time that the live check says clashes', async () => {
+    mockGet.mockResolvedValue(makeSessionDetail({ date: '2026-11-23' }))
+    mockCheck.mockResolvedValue({
+      ok: false,
+      can_override: false,
+      warnings: [{ code: 'CLASH', message: 'Mr Banda already teaches IGCSE Chemistry (Ann) on Tuesday 24 November 12:00 to 13:00.', items: [] }],
+    })
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Ask to move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Pick another time/ }))
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '12:00' } })
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Exam' } })
+    expect(await screen.findByText(/already teaches IGCSE Chemistry/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled()
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it('lets staff submit a typed time with warnings and Book anyway', async () => {
+    mockUseAuth.mockReturnValue({ user: ADMIN_USER, isStaffLevel: true })
+    mockGet.mockResolvedValue(makeSessionDetail({ date: '2026-11-23' }))
+    mockCheck.mockResolvedValue({ ok: false, can_override: true, warnings: [{ code: 'CLASH', message: 'Busy then.', items: [] }] })
+    mockMove.mockRejectedValueOnce(conflictError(ApiError)).mockResolvedValueOnce(makeSessionDetail({ date: '2026-11-24', was_moved: true }))
+    const { onChanged } = renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Pick another time/ }))
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '12:00' } })
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '13:00' } })
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Room' } })
+    expect(await screen.findByText('You can still move it: you will be asked to Book anyway.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Move session' }))
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Book anyway' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mockMove).toHaveBeenLastCalledWith(
+      101,
+      { new_date: '2026-11-23', new_start_time: '12:00', new_end_time: '13:00', reason: 'Room' },
+      true,
+    )
   })
 
   it('lets staff move with Book anyway after a clash warning', async () => {
@@ -214,6 +269,7 @@ describe('SessionPanel: changes', () => {
     const { onChanged } = renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Room' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move session' }))
     const notice = await screen.findByRole('alert')
@@ -232,6 +288,7 @@ describe('SessionPanel: changes', () => {
     renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Room' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move session' }))
     fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Cancel' }))

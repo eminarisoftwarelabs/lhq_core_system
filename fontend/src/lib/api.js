@@ -139,6 +139,10 @@ export const sessionsApi = {
   move: (id, payload, allowClash = false) =>
     apiFetch(`/sessions/${id}/move/`, { method: 'POST', body: { ...payload, allow_clash: allowClash } }),
   cancel: (id, reason) => apiFetch(`/sessions/${id}/cancel/`, { method: 'POST', body: { reason } }),
+  // Free times to move a session to ({from, to} YYYY-MM-DD, at most 28 days).
+  moveOptions: (id, params) => apiFetch(`/sessions/${id}/move-options/${toQuery(params)}`),
+  // Dry run of a move: {ok, warnings, can_override}. Saves nothing.
+  checkMove: (id, payload) => apiFetch(`/sessions/${id}/check-move/`, { method: 'POST', body: payload }),
   // The session's tutor asks; kind 'MOVE' (with new_date, new_start_time,
   // new_end_time) or 'CANCEL'.
   requestChange: (id, payload) => apiFetch(`/sessions/${id}/change-requests/`, { method: 'POST', body: payload }),

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Clock, Laptop } from 'lucide-react'
+import { ArrowRightLeft, Clock, Clock3, Laptop } from 'lucide-react'
 import { fromMinutes, formatRange, layoutLanes, toMinutes, WEEKDAYS } from '../../lib/timetableGrid'
 import { formatShortDay, sessionTone, statusLabel, weekDates } from '../../lib/sessions'
 
@@ -50,6 +50,12 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
             {session.mode === 'ONLINE' && <Laptop size={11} strokeWidth={2} className="tt-session__flag" aria-hidden="true" />}
             {session.subject.name}
           </span>
+          {status === 'UNLOGGED' && (
+            <span className="tt-session__badge" aria-hidden="true">
+              <Clock3 size={10} strokeWidth={2.5} />
+              Unlogged
+            </span>
+          )}
           <span className="tt-session__meta">{who}</span>
           <span className="tt-session__time">{range}</span>
         </span>

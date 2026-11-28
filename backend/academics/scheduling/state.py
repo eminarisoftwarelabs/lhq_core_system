@@ -8,6 +8,8 @@ are stored; the rest are worked out from the clock:
 A move edits the session in place, so it has no status of its own; the
 API's was_moved (the session has a MOVE event) marks it."""
 
+from django.db.models import Q
+
 from academics.models import SessionStatus
 
 from . import times
@@ -54,3 +56,40 @@ def display_status(session, moment=None):
     if moment < times.session_end(session):
         return UPCOMING
     return MISSED if moment > times.log_deadline(session) else UNLOGGED
+
+
+# -- the same states as database filters -----------------------------------------
+
+STATE_FILTERS = ('unlogged', 'missed')
+
+
+def _ended_by(moment):
+    """Sessions whose end is at or before `moment`."""
+    return Q(date__lt=moment.date()) | Q(date=moment.date(), end_time__lte=moment.time())
+
+
+def unlogged_q(moment=None):
+    """SCHEDULED, ended, and still inside the log window (end + 24 hours
+    is at or after `moment`). Matches display_status UNLOGGED."""
+    moment = moment or times.now()
+    cutoff = moment - times.LOG_WINDOW
+    return (
+        Q(status=SessionStatus.SCHEDULED)
+        & _ended_by(moment)
+        & (Q(date__gt=cutoff.date()) | Q(date=cutoff.date(), end_time__gte=cutoff.time()))
+    )
+
+
+def missed_q(moment=None):
+    """SCHEDULED with the log window closed (end + 24 hours is before
+    `moment`). Matches display_status MISSED."""
+    moment = moment or times.now()
+    cutoff = moment - times.LOG_WINDOW
+    return Q(status=SessionStatus.SCHEDULED) & (
+        Q(date__lt=cutoff.date()) | Q(date=cutoff.date(), end_time__lt=cutoff.time())
+    )
+
+
+def state_q(name, moment=None):
+    """The filter for `name` in STATE_FILTERS."""
+    return unlogged_q(moment) if name == 'unlogged' else missed_q(moment)

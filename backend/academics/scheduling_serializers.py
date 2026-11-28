@@ -380,6 +380,12 @@ class MoveSessionSerializer(serializers.Serializer):
     allow_clash = serializers.BooleanField(required=False, default=False)
 
 
+class CheckMoveSerializer(serializers.Serializer):
+    new_date = serializers.DateField()
+    new_start_time = serializers.TimeField()
+    new_end_time = serializers.TimeField()
+
+
 class CancelSessionSerializer(serializers.Serializer):
     reason = serializers.CharField()
 

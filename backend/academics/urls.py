@@ -28,6 +28,8 @@ urlpatterns = [
     path('sessions/<int:pk>/log/', sv.SessionLogView.as_view(), name='session-log'),
     path('sessions/<int:pk>/plan/', sv.SessionPlanView.as_view(), name='session-plan'),
     path('sessions/<int:pk>/move/', sv.SessionMoveView.as_view(), name='session-move'),
+    path('sessions/<int:pk>/move-options/', sv.SessionMoveOptionsView.as_view(), name='session-move-options'),
+    path('sessions/<int:pk>/check-move/', sv.SessionCheckMoveView.as_view(), name='session-check-move'),
     path('sessions/<int:pk>/cancel/', sv.SessionCancelView.as_view(), name='session-cancel'),
     path(
         'sessions/<int:pk>/change-requests/',

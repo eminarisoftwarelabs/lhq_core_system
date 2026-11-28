@@ -286,6 +286,136 @@ class SessionApiTests(ApiBase):
         self.assertEqual(self.client.post(f'/api/sessions/{future[2].pk}/cancel/', {'reason': 'x'}, format='json').status_code, 403)
 
 
+class MoveOptionsApiTests(ApiBase):
+    def setUp(self):
+        super().setUp()
+        with at(WEDNESDAY):
+            self.ss = book(self.admin, self.tutor, the_subject=self.subject, the_student=self.pupil, planned=3)
+        self.session = self.ss.sessions.first()  # Mon 23 Nov 16:00
+        self.url = f'/api/sessions/{self.session.pk}/'
+
+    def test_tutor_gets_options_for_their_own_session_only(self):
+        with at(WEDNESDAY):
+            self.as_(self.tutor.user)
+            resp = self.client.get(self.url + 'move-options/')
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual((resp.data['from'], resp.data['to']), (WEDNESDAY, date(2026, 12, 1)))
+            self.assertEqual(resp.data['length_minutes'], 60)
+            self.assertEqual(resp.data['days'][0]['date'], WEDNESDAY)
+            self.assertEqual(resp.data['days'][0]['times'][0], {'start': '12:30', 'end': '13:30'})
+            self.as_(self.other.user)
+            self.assertEqual(self.client.get(self.url + 'move-options/').status_code, 404)
+            self.assertEqual(self.client.post(self.url + 'check-move/', {}, format='json').status_code, 404)
+
+    def test_range_over_28_days_and_unmovable_sessions_are_refused(self):
+        self.as_(self.admin)
+        with at(WEDNESDAY):
+            ok = self.client.get(self.url + 'move-options/?from=2026-11-18&to=2026-12-15')
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(self.client.get(self.url + 'move-options/?from=2026-11-18&to=2026-12-16').status_code, 400)
+            self.assertEqual(self.client.get(self.url + 'move-options/?from=2026-11-20&to=2026-11-19').status_code, 400)
+        with at(date(2026, 11, 23), time(16, 30)):
+            resp = self.client.get(self.url + 'move-options/')
+            self.assertEqual(resp.status_code, 400)
+
+    def test_no_working_hours_note(self):
+        self.tutor.working_hours.all().delete()
+        self.as_(self.admin)
+        with at(WEDNESDAY):
+            resp = self.client.get(self.url + 'move-options/')
+        self.assertEqual((resp.data['days'], resp.data['note']), ([], 'No working hours set for this tutor.'))
+
+    def test_check_move_matches_the_real_move_and_saves_nothing(self):
+        with at(WEDNESDAY):
+            book(self.admin, self.other, [slot(1, '10:00', '11:00')], planned=1, the_student=self.pupil)
+            self.as_(self.admin)
+            body = {'new_date': '2026-11-24', 'new_start_time': '10:30', 'new_end_time': '11:30'}
+            check = self.client.post(self.url + 'check-move/', body, format='json')
+            self.assertEqual(check.status_code, 200)
+            self.assertEqual((check.data['ok'], check.data['can_override']), (False, True))
+            self.assertEqual(check.data['warnings'][0]['code'], 'STUDENT_CLASH')
+            self.assertEqual(self.client.get(self.url).data['date'], '2026-11-23')
+            real = self.client.post(self.url + 'move/', {**body, 'reason': 'Room'}, format='json')
+            self.assertEqual(real.status_code, 409)
+            self.assertEqual(real.data['warnings'], check.data['warnings'])
+            free = self.client.post(self.url + 'check-move/', {**body, 'new_start_time': '14:00', 'new_end_time': '15:00'}, format='json')
+            self.assertEqual(free.data, {'ok': True, 'warnings': [], 'can_override': False})
+            self.assertEqual(self.client.post(self.url + 'check-move/', {'new_date': 'x'}, format='json').status_code, 400)
+
+    def test_a_suggested_time_moves_without_any_warning(self):
+        self.as_(self.admin)
+        with at(WEDNESDAY):
+            options = self.client.get(self.url + 'move-options/').data
+            pick = options['days'][1]
+            first = pick['times'][0]
+            resp = self.client.post(
+                self.url + 'move/',
+                {'new_date': pick['date'].isoformat(), 'new_start_time': first['start'], 'new_end_time': first['end'], 'reason': 'Room'},
+                format='json',
+            )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertTrue(resp.data['was_moved'])
+
+
+class SessionStateFilterTests(ApiBase):
+    """GET /sessions/?state=unlogged|missed (Part 3)."""
+
+    def setUp(self):
+        super().setUp()
+        with at(MONDAY, time(9)):
+            # Mr Banda: Mondays 16:00-17:00 (16, 23, 30 Nov).
+            self.mine = book(self.admin, self.tutor, the_subject=self.subject, the_student=self.pupil, planned=3)
+            # Ms Phiri: Tuesdays 10:00-11:00 (17, 24 Nov).
+            self.theirs = book(self.admin, self.other, [slot(1, '10:00', '11:00')], planned=2, the_subject=self.subject)
+
+    def ids(self, query, who=None):
+        self.as_(who or self.admin)
+        resp = self.client.get(f'/api/sessions/?{query}')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return [(row['date'], row['start_time'], row['display_status']) for row in resp.data]
+
+    def test_unlogged_is_ended_scheduled_within_24_hours_and_missed_is_past_it(self):
+        with at(TUESDAY, time(17, 30)):
+            self.assertEqual(self.ids('state=unlogged'), [('2026-11-17', '10:00', 'UNLOGGED')])
+            self.assertEqual(self.ids('state=missed'), [('2026-11-16', '16:00', 'MISSED')])
+        with at(TUESDAY, time(17, 0)):  # the last moment Monday's may be logged
+            self.assertEqual([r[0] for r in self.ids('state=unlogged')], ['2026-11-16', '2026-11-17'])
+            self.assertEqual(self.ids('state=missed'), [])
+        with at(MONDAY, time(16, 59)):  # not ended yet
+            self.assertEqual(self.ids('state=unlogged'), [])
+
+    def test_logged_sessions_are_neither(self):
+        with at(MONDAY, time(17, 30)):
+            self.mine.sessions.filter(date=MONDAY).update(status=SessionStatus.HELD)
+            self.assertEqual(self.ids('state=unlogged'), [])
+        with at(date(2026, 11, 20)):
+            self.assertEqual([r[0] for r in self.ids('state=missed')], ['2026-11-17'])
+
+    def test_a_tutor_gets_only_their_own_and_filters_still_apply(self):
+        with at(TUESDAY, time(16)):
+            self.assertEqual([r[0] for r in self.ids('state=unlogged', self.tutor.user)], ['2026-11-16'])
+            self.assertEqual([r[0] for r in self.ids(f'state=unlogged&tutor={self.other.pk}')], ['2026-11-17'])
+            self.assertEqual([r[0] for r in self.ids('state=unlogged&from=2026-11-17&to=2026-11-17')], ['2026-11-17'])
+
+    def test_bad_state_and_missing_range_are_refused(self):
+        self.as_(self.admin)
+        self.assertEqual(self.client.get('/api/sessions/?state=late').status_code, 400)
+        self.assertEqual(self.client.get('/api/sessions/').status_code, 400)
+
+    def test_the_filters_agree_with_display_status_at_every_moment(self):
+        from academics.scheduling import state
+
+        sessions = list(Session.objects.all())
+        for day in (MONDAY, TUESDAY):
+            for hour in range(9, 24):
+                for minute in (0, 30, 59):
+                    with at(day, time(hour, minute)) as moment:
+                        for name, wanted in (('unlogged', 'UNLOGGED'), ('missed', 'MISSED')):
+                            expected = {s.pk for s in sessions if state.display_status(s, moment) == wanted}
+                            got = set(Session.objects.filter(state.state_q(name, moment)).values_list('pk', flat=True))
+                            self.assertEqual(got, expected, (name, moment))
+
+
 class TutorEndpointsTests(ApiBase):
     def test_free_slots_and_hours_for_self_or_staff_only(self):
         with at(WEDNESDAY):

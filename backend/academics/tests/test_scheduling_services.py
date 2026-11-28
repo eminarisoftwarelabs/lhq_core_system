@@ -126,6 +126,36 @@ class UpFrontTests(TestCase):
             rebalance_all_quietly()
         self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [MONDAY, date(2026, 11, 23), date(2026, 11, 30)])
 
+    def test_admin_logging_a_missed_session_as_held_removes_the_replacement(self):
+        with at(MONDAY, time(9)):
+            ss = book(self.admin, self.tutor, planned=2)  # 16, 23 Nov
+        missed = ss.sessions.get(date=MONDAY)
+        with at(TUESDAY, time(18)):
+            rebalance_all_quietly()
+        self.assertEqual(ss.sessions.count(), 3)  # replacement on 30 Nov
+        with at(WEDNESDAY):
+            session_log.log_session(missed, self.admin, True, admin_note='Tutor showed the attendance sheet')
+        self.assertEqual(list(ss.sessions.values_list('date', flat=True)), [MONDAY, date(2026, 11, 23)])
+        event = missed.events.get()
+        self.assertEqual((event.action, event.from_status, event.to_status, event.actor), (
+            SessionAction.LOG, SessionStatus.SCHEDULED, SessionStatus.HELD, self.admin))
+        self.assertEqual(event.note, 'Tutor showed the attendance sheet')
+        self.assertEqual(hours.tutor_hours(self.tutor, date(2026, 11, 1))['sessions_held'], 1)
+
+    def test_a_late_correction_with_nothing_left_to_remove_still_saves(self):
+        with at(MONDAY, time(9)):
+            ss = book(self.admin, self.tutor, planned=2)  # 16, 23 Nov
+        missed = ss.sessions.get(date=MONDAY)
+        with at(TUESDAY, time(18)):
+            rebalance_all_quietly()  # replacement on 30 Nov
+        with at(date(2026, 11, 30), time(18)):
+            for s in ss.sessions.exclude(pk=missed.pk):
+                session_log.log_session(s, self.admin, True, admin_note='Held')
+        with at(date(2026, 12, 2)):
+            session_log.log_session(missed, self.admin, True, admin_note='Held after all')
+        self.assertEqual(ss.sessions.count(), 3)
+        self.assertEqual(ss.sessions.filter(status=SessionStatus.HELD).count(), 3)
+
     def test_cancel_adds_one_at_the_end(self):
         with at(WEDNESDAY):
             ss = book(self.admin, self.tutor, planned=3)  # 23, 30 Nov, 7 Dec
@@ -815,6 +845,137 @@ class FreeSlotTests(TestCase):
             ss = book(self.admin, t, [slot(0, '15:00', '16:00')])
             changes.cancel_session(ss.sessions.first(), self.admin, 'Holiday')
         self.assertEqual(self.free(t), [{'start_time': '14:00', 'end_time': '17:00'}])
+
+
+class MoveOptionsTests(TestCase):
+    """Free times offered when moving a session (Part 2)."""
+
+    NOV23 = date(2026, 11, 23)
+
+    def setUp(self):
+        self.admin = user(Role.ADMIN)
+        self.tutor = tutor(hours=((0, '14:00', '18:00'),))
+        self.pupil = student('Thoko')
+        with at(WEDNESDAY):
+            self.ss = book(self.admin, self.tutor, planned=3, the_student=self.pupil)  # 23, 30 Nov, 7 Dec 16:00
+        self.session = self.ss.sessions.get(date=self.NOV23)
+
+    def options(self, first=None, last=None, moment=(WEDNESDAY, time(12))):
+        with at(*moment):
+            return availability.move_options(self.session, first or self.NOV23, last or self.NOV23 + timedelta(days=6))
+
+    def starts(self, result, day=None):
+        day = day or self.NOV23
+        return [t['start'] for d in result['days'] if d['date'] == day for t in d['times']]
+
+    def test_only_inside_working_hours_with_the_sessions_length_and_not_its_current_time(self):
+        result = self.options()
+        self.assertEqual(result['length_minutes'], 60)
+        self.assertEqual([d['date'] for d in result['days']], [self.NOV23])  # no hours on other days
+        self.assertEqual(self.starts(result), ['14:00', '14:30', '15:00', '15:30', '16:30', '17:00'])
+        self.assertEqual(result['days'][0]['times'][0], {'start': '14:00', 'end': '15:00'})
+
+    def test_tutor_busy_is_left_out_and_back_to_back_is_offered(self):
+        with at(WEDNESDAY):
+            book(self.admin, self.tutor, [slot(0, '14:00', '15:00')], planned=1)
+        self.assertEqual(self.starts(self.options()), ['15:00', '15:30', '16:30', '17:00'])
+
+    def test_student_busy_with_another_tutor_is_left_out(self):
+        other = tutor('Mrs Phiri', hours=((0, '08:00', '20:00'),))
+        with at(WEDNESDAY):
+            book(self.admin, other, [slot(0, '17:00', '18:00')], planned=1, the_student=self.pupil)
+        self.assertEqual(self.starts(self.options()), ['14:00', '14:30', '15:00', '15:30'])
+
+    def test_cancelled_lessons_do_not_block(self):
+        with at(WEDNESDAY):
+            ss = book(self.admin, self.tutor, [slot(0, '14:00', '15:00')], planned=1)
+            changes.cancel_session(ss.sessions.get(date=self.NOV23), self.admin, 'Holiday')
+        self.assertIn('14:00', self.starts(self.options()))
+
+    def test_past_times_are_left_out(self):
+        result = self.options(moment=(self.NOV23, time(15, 10)))
+        self.assertEqual(self.starts(result), ['15:30', '16:30', '17:00'])
+
+    def test_days_after_the_confirmed_end_are_left_out(self):
+        self.ss.confirmed_end_date = date(2026, 11, 30)
+        self.ss.save(update_fields=['confirmed_end_date'])
+        result = self.options(last=date(2026, 12, 13))
+        self.assertEqual([d['date'] for d in result['days']], [self.NOV23, date(2026, 11, 30)])
+        # 30 Nov 16:00 is another session of this subject.
+        self.assertEqual(self.starts(result, date(2026, 11, 30)), ['14:00', '14:30', '15:00', '17:00'])
+
+    def test_split_working_hours_offer_both_blocks_and_nothing_across_the_gap(self):
+        self.tutor.working_hours.all().delete()
+        for start, end in (('08:00', '12:00'), ('14:00', '18:00')):
+            self.tutor.working_hours.create(weekday=0, start_time=start, end_time=end)
+        starts = self.starts(self.options())
+        self.assertEqual(starts[:7], ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00'])
+        self.assertEqual(starts[7], '14:00')
+        self.assertFalse({'11:30', '12:00', '12:30', '13:00', '13:30'} & set(starts))
+
+    def test_no_working_hours_gives_a_note(self):
+        self.tutor.working_hours.all().delete()
+        result = self.options()
+        self.assertEqual((result['days'], result['note']), ([], availability.NO_HOURS_NOTE))
+
+    def test_start_times_are_on_step_boundaries(self):
+        free = [times.Interval(time(14, 10), time(16, 0))]
+        self.assertEqual(availability.start_times(free, 60, 30), [(time(14, 30), time(15, 30)), (time(15, 0), time(16, 0))])
+        self.assertEqual(availability.start_times(free, 120, 30), [])
+
+
+class CheckMoveTests(TestCase):
+    def setUp(self):
+        self.admin = user(Role.ADMIN)
+        self.tutor = tutor()
+        with at(WEDNESDAY):
+            self.ss = book(self.admin, self.tutor, planned=2)  # 23, 30 Nov 16:00
+            self.blocker = book(self.admin, self.tutor, [slot(1, '10:00', '11:00')], planned=1)  # Tue 24 Nov
+        self.session = self.ss.sessions.first()
+
+    def check(self, actor, day, start, end):
+        with at(WEDNESDAY):
+            return changes.check_move(self.session, actor, day, start, end)
+
+    def test_free_time_is_ok(self):
+        self.assertEqual(self.check(self.admin, date(2026, 11, 24), '14:00', '15:00'), {'ok': True, 'warnings': [], 'can_override': False})
+
+    def test_same_warnings_as_a_real_move_and_nothing_changes(self):
+        result = self.check(self.admin, date(2026, 11, 24), '10:30', '11:30')
+        self.assertEqual((result['ok'], result['can_override']), (False, True))
+        self.assertEqual(self.session.events.count(), 0)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.date, date(2026, 11, 23))
+        with at(WEDNESDAY), self.assertRaises(clashes.BookingConflict) as ctx:
+            changes.move_session(self.session, self.admin, date(2026, 11, 24), '10:30', '11:30', 'Room')
+        self.assertEqual(result['warnings'], ctx.exception.as_dict())
+
+    def test_past_time_is_a_warning_and_a_real_move_needs_book_anyway(self):
+        result = self.check(self.admin, date(2026, 11, 17), '10:00', '11:00')
+        self.assertEqual([w['code'] for w in result['warnings']], [clashes.PAST_TIME])
+        with at(WEDNESDAY):
+            with self.assertRaises(clashes.BookingConflict):
+                changes.move_session(self.session, self.admin, date(2026, 11, 17), '10:00', '11:00', 'Late entry')
+            changes.move_session(self.session, self.admin, date(2026, 11, 17), '10:00', '11:00', 'Late entry', allow_clash=True)
+
+    def test_tutor_gets_warnings_but_can_never_override(self):
+        result = self.check(self.tutor.user, date(2026, 11, 24), '10:30', '11:30')
+        self.assertEqual((result['ok'], result['can_override']), (False, False))
+
+    def test_impossible_times_cannot_be_overridden(self):
+        result = self.check(self.admin, date(2026, 11, 23), '16:00', '17:00')
+        self.assertEqual(result['warnings'][0]['code'], clashes.NOT_POSSIBLE)
+        self.assertFalse(result['can_override'])
+        result = self.check(self.admin, date(2026, 11, 30), '16:00', '17:30')
+        self.assertEqual(result['warnings'][0]['message'], changes.OWN_TIME_TAKEN)
+
+    def test_another_tutor_and_logged_sessions_are_refused(self):
+        with at(WEDNESDAY), self.assertRaises(PermissionDenied):
+            changes.check_move(self.session, tutor('Ms Phiri').user, date(2026, 11, 24), '14:00', '15:00')
+        with at(date(2026, 11, 23), time(17)):
+            held(self.session, self.tutor.user)
+            with self.assertRaises(ValidationError):
+                changes.check_move(self.session, self.admin, date(2026, 11, 24), '14:00', '15:00')
 
 
 class HoursTests(TestCase):

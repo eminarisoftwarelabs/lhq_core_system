@@ -67,12 +67,32 @@ const weekSessions = [
   }),
   makeSession({ id: 4, date: '2026-11-22', was_moved: true }),
 ]
+// From ?state=: every unlogged session (one from last week), and missed logs.
+const unloggedSessions = [
+  makeSession({
+    id: 20,
+    date: '2026-11-15',
+    start_time: '18:00',
+    end_time: '19:00',
+    display_status: 'UNLOGGED',
+    log_deadline: '2026-11-16T19:00:00+02:00',
+    student: { id: 3, name: 'Chikondi Mbewe', student_number: 'STU-3' },
+  }),
+  makeSession({ id: 2, date: '2026-11-17', start_time: '13:00', end_time: '14:00', display_status: 'UNLOGGED', log_deadline: '2026-11-18T14:00:00+02:00' }),
+]
+const missedSessions = [makeSession({ id: 30, date: '2026-11-10', display_status: 'MISSED', log_deadline: '2026-11-11T17:00:00+02:00' })]
+
+function listSessions(params) {
+  if (params.state === 'unlogged') return Promise.resolve(unloggedSessions)
+  if (params.state === 'missed') return Promise.resolve(missedSessions)
+  return Promise.resolve(weekSessions)
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 18, 12, 0)) // Wednesday 18 Nov 2026
   mockUseAuth.mockReturnValue({ user: ADMIN_USER, isStaffLevel: true })
-  mockListSessions.mockReset().mockResolvedValue(weekSessions)
+  mockListSessions.mockReset().mockImplementation(listSessions)
   mockListStudentSubjects.mockReset().mockResolvedValue([
     makeStudentSubject(),
     makeStudentSubject({ id: 8, student: { id: 2, name: 'Grace Chirwa' }, tutor: { id: 5, name: 'Ms Phiri' } }),
@@ -108,7 +128,65 @@ describe('TimetablePage for staff (master timetable)', () => {
     expect(within(screen.getByTestId('tt-day-1')).getByRole('button')).toHaveAccessibleName(/Unlogged/)
     expect(within(screen.getByTestId('tt-day-3')).getByRole('button')).toHaveAccessibleName(/change requested/)
     expect(within(screen.getByTestId('tt-day-6')).getByRole('button').closest('.tt-session')).toHaveClass('tt-session--moved')
-    expect(screen.getByText('1 unlogged')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '2 unlogged' })).toBeInTheDocument()
+  })
+
+  it('counts unlogged sessions from every week and lists them from the button', async () => {
+    renderPage()
+    const toggle = await screen.findByRole('button', { name: '2 unlogged' })
+    expect(mockListSessions).toHaveBeenCalledWith({ state: 'unlogged' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const panel = screen.getByRole('region', { name: 'Waiting to be logged' })
+    const rows = within(panel).getAllByRole('button')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Chikondi Mbewe')
+    expect(rows[0]).toHaveTextContent('IGCSE Physics · Mr Banda')
+    expect(rows[0]).toHaveTextContent('Sun 15 Nov 18:00–19:00')
+    expect(rows[1]).toHaveTextContent('Tue 17 Nov 13:00–14:00')
+    expect(rows[1]).toHaveTextContent('2 h 0 min left')
+    expect(within(rows[1]).getByText('2 h 0 min left')).toHaveClass('tt-alert__left--urgent')
+  })
+
+  it('opens a session from last week ready to log, moving the grid to its week', async () => {
+    // Monday morning: Sunday evening's lesson is still inside its 24 hours.
+    vi.setSystemTime(new Date(2026, 10, 16, 10, 0))
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 20, date: '2026-11-15', display_status: 'UNLOGGED', can_log: true }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '2 unlogged' }))
+    const panel = screen.getByRole('region', { name: 'Waiting to be logged' })
+    expect(within(panel).getByRole('button', { name: /Chikondi Mbewe/ })).toHaveTextContent('9 h 0 min left')
+    fireEvent.click(within(panel).getByRole('button', { name: /Chikondi Mbewe/ }))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(mockGetSession).toHaveBeenCalledWith(20)
+    expect(search()).toContain('session=20')
+    expect(search()).toContain('week=2026-11-09')
+    expect(await screen.findByText('9 – 15 Nov 2026')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Waiting to be logged' })).not.toBeInTheDocument()
+  })
+
+  it('closes the list on Escape and on a click outside', async () => {
+    renderPage()
+    const toggle = await screen.findByRole('button', { name: '2 unlogged' })
+    fireEvent.click(toggle)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Waiting to be logged' })).not.toBeInTheDocument()
+    expect(toggle).toHaveFocus()
+    fireEvent.click(toggle)
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('region', { name: 'Waiting to be logged' })).not.toBeInTheDocument()
+  })
+
+  it('shows staff the missed logs too, and narrows both to the tutor filter', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '1 missed' }))
+    const panel = screen.getByRole('region', { name: /Missed logs/ })
+    expect(within(panel).getByRole('button')).toHaveTextContent('Logging closed')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tutor' }), { target: { value: '5' } })
+    await waitFor(() => expect(mockListSessions).toHaveBeenCalledWith({ state: 'unlogged', tutor: '5' }))
+    expect(mockListSessions).toHaveBeenCalledWith({ state: 'missed', tutor: '5' })
   })
 
   it('has a key for every status colour', async () => {
@@ -190,6 +268,14 @@ describe('TimetablePage for a tutor', () => {
     expect(screen.queryByRole('link', { name: /Book a student/ })).not.toBeInTheDocument()
     expect(mockListStudentSubjects).not.toHaveBeenCalled()
     expect(mockListRequests).not.toHaveBeenCalled()
+  })
+
+  it('shows their unlogged count but not the missed one', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: '2 unlogged' })).toBeInTheDocument()
+    expect(mockListSessions).toHaveBeenCalledWith({ state: 'unlogged' })
+    expect(mockListSessions).not.toHaveBeenCalledWith(expect.objectContaining({ state: 'missed' }))
+    expect(screen.queryByRole('button', { name: /missed/ })).not.toBeInTheDocument()
   })
 
   it('switches the visible day on a phone', async () => {

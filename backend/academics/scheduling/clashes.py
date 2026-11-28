@@ -8,9 +8,10 @@ sessions only: every session that is not CANCELLED.
   (any subject, any tutor) at an overlapping time.
 - OUTSIDE_WORKING_HOURS: the time is not inside one of the tutor's
   working-hour blocks that day.
+- PAST_TIME (moves only): the new time has already started.
 
 Touching edges (one ends 16:00, the next starts 16:00) are not a clash.
-All three are warnings, not hard errors: the view answers 409 with them,
+All of these are warnings, not hard errors: the view answers 409 with them,
 staff may resend with allow_clash, a tutor may not."""
 
 from dataclasses import dataclass, field
@@ -24,6 +25,14 @@ from . import times
 CLASH = 'CLASH'
 STUDENT_CLASH = 'STUDENT_CLASH'
 OUTSIDE_WORKING_HOURS = 'OUTSIDE_WORKING_HOURS'
+PAST_TIME = 'PAST_TIME'
+# Not a warning staff can book through: the move cannot be made at all
+# (the session's current time, or another session of the same subject
+# already starts then). Only check_move reports it; a real move says it
+# as a 400.
+NOT_POSSIBLE = 'NOT_POSSIBLE'
+
+PAST_MESSAGE = 'The new time must be in the future.'
 
 # Names in messages are cut to this so every message stays well inside
 # the 255 character notification limit.
@@ -249,11 +258,17 @@ def sessions_warnings(tutor, student, sessions, exclude_student_subject=None, ch
     )
 
 
-def session_warnings(tutor, student, day, start, end, exclude_session=None):
-    """Warnings for one session at `day` `start`-`end` (a move)."""
+def session_warnings(tutor, student, day, start, end, exclude_session=None, moment=None):
+    """Warnings for one session at `day` `start`-`end` (a move). With
+    `moment`, a time that has already started is a PAST_TIME warning."""
     exclude = [exclude_session.pk] if exclude_session is not None else []
-    return clash_warnings(tutor, student, [(day, start, end)], exclude_ids=exclude) + hours_warnings(
-        tutor, [(day.weekday(), start, end)]
+    warnings = []
+    if moment is not None and times.at(day, start) <= moment:
+        warnings.append(Warning(PAST_TIME, PAST_MESSAGE))
+    return (
+        warnings
+        + clash_warnings(tutor, student, [(day, start, end)], exclude_ids=exclude)
+        + hours_warnings(tutor, [(day.weekday(), start, end)])
     )
 
 

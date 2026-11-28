@@ -26,6 +26,8 @@ export const CONFLICT_KINDS = {
   CLASH: 'Tutor busy',
   STUDENT_CLASH: 'Student busy',
   OUTSIDE_WORKING_HOURS: 'Working hours',
+  PAST_TIME: 'In the past',
+  NOT_POSSIBLE: 'Not possible',
 }
 
 // Legend order on the timetable.
@@ -243,4 +245,24 @@ export function dateWindows(first, last, days = 62) {
 /** 'YYYY-MM-DD' for `date` plus `days` whole days. */
 export function addDays(date, days) {
   return toDateOnlyString(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days))
+}
+
+// -- Moving a session ---------------------------------------------------------
+
+// Pause after typing before the live clash check.
+export const CHECK_DELAY_MS = 400
+
+/** "Move to Tue 1 Dec, 14:00 to 15:00". */
+export function moveSummary(value) {
+  return `Move to ${formatShortDay(value.date)}, ${value.start} to ${value.end}`
+}
+
+/**
+ * Whether the form may be submitted with this check result: always while
+ * there is nothing to warn about or the check has not answered yet (the
+ * real move checks again); with warnings only when staff can book
+ * through them (tutors never can).
+ */
+export function checkAllowsSubmit(check) {
+  return !check || check.ok || check.can_override
 }

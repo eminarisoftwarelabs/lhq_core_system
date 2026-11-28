@@ -66,17 +66,41 @@ def _tutor_user(session):
     return session.student_subject.tutor.user
 
 
-def _require_free_own_time(session, day, start):
-    """The student subject may not have two live sessions starting at the
+SAME_TIME = 'That is the session\'s current time.'
+OWN_TIME_TAKEN = 'This student already has a session of this subject at that time.'
+
+
+def _impossible(session, day, start, end):
+    """Why the session cannot be moved to `day` `start`-`end` at all (not
+    a warning staff can book through), or None.
+
+    The student subject may not have two live sessions starting at the
     same moment (the unique_session_time constraint); say so plainly
     instead of failing on it."""
+    if (day, start, end) == (session.date, session.start_time, session.end_time):
+        return SAME_TIME
     taken = (
         Session.objects.filter(student_subject=session.student_subject, date=day, start_time=start)
         .exclude(status=SessionStatus.CANCELLED)
         .exclude(pk=session.pk)
     )
-    if taken.exists():
-        raise ValidationError({'new_date': ['This student already has a session of this subject at that time.']})
+    return OWN_TIME_TAKEN if taken.exists() else None
+
+
+def _require_possible(session, day, start, end):
+    problem = _impossible(session, day, start, end)
+    if problem:
+        raise ValidationError({'new_date': [problem]})
+
+
+def move_warnings(session, day, start, end, moment=None):
+    """Everything to warn about moving `session` to `day` `start`-`end`:
+    the new time is past, a tutor clash, a student clash, outside working
+    hours. The same list a real move answers 409 with."""
+    ss = session.student_subject
+    return clashes.session_warnings(
+        ss.tutor, ss.student, day, start, end, exclude_session=session, moment=moment or times.now()
+    )
 
 
 def _require_scheduled(session, verb):
@@ -96,13 +120,9 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
     _require_scheduled(session, 'moved')
     reason = _reason(reason)
     new_date, start, end = parse_new_time(new_date, new_start, new_end)
-    if (new_date, start, end) == (session.date, session.start_time, session.end_time):
-        raise ValidationError({'new_date': ['That is the session\'s current time.']})
     ss = session.student_subject
-    _require_free_own_time(session, new_date, start)
-    warnings = clashes.enforce(
-        clashes.session_warnings(ss.tutor, ss.student, new_date, start, end, exclude_session=session), allow_clash
-    )
+    _require_possible(session, new_date, start, end)
+    warnings = clashes.enforce(move_warnings(session, new_date, start, end), allow_clash)
 
     was = messages.when_range(session)
     session.date, session.start_time, session.end_time = new_date, start, end
@@ -119,7 +139,8 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
         notify([_tutor_user(session)], messages.session_moved(was, session), messages.TUTOR_TIMETABLE_LINK)
-    # A move into the far past leaves it unloggable; keep the plan whole.
+    # A move into the past (booked anyway) may leave it unloggable; keep
+    # the plan whole.
     rebalance.rebalance(ss)
     return session, warnings
 
@@ -149,6 +170,38 @@ def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True):
     return session
 
 
+def require_movable(session, moment=None):
+    """Suggestions and checks are only for a session that can still be
+    moved: SCHEDULED and not started."""
+    if session.status != SessionStatus.SCHEDULED or state.has_started(session, moment or times.now()):
+        raise ValidationError({'detail': ['Only a scheduled session that has not started yet can be moved.']})
+
+
+def check_move(session, actor, new_date, new_start, new_end):
+    """Dry run of a move to `new_date` `new_start`-`new_end`, for the live
+    check while picking a time by hand. Saves nothing.
+
+    Returns {'ok', 'warnings', 'can_override'}: the warnings a real move
+    would answer 409 with (or a NOT_POSSIBLE one when it would be refused
+    outright); can_override when staff could book through all of them.
+    Tutors never can (their request refuses any clash)."""
+    if not (actor.is_staff_level or is_own(session, actor)):
+        raise PermissionDenied('You can only move your own sessions.')
+    moment = times.now()
+    require_movable(session, moment)
+    day, start, end = parse_new_time(new_date, new_start, new_end)
+    problem = _impossible(session, day, start, end)
+    if problem:
+        warnings = [clashes.Warning(clashes.NOT_POSSIBLE, problem)]
+    else:
+        warnings = move_warnings(session, day, start, end, moment)
+    return {
+        'ok': not warnings,
+        'warnings': [w.as_dict() for w in warnings],
+        'can_override': bool(warnings) and actor.is_staff_level and not problem,
+    }
+
+
 # -- tutor asks, staff decide ------------------------------------------------------------------
 
 
@@ -174,16 +227,11 @@ def request_session_change(session, actor, kind, reason, new_date=None, new_star
     fields = {}
     if kind == SessionChangeKind.MOVE:
         day, start, end = parse_new_time(new_date, new_start, new_end)
-        if (day, start, end) == (session.date, session.start_time, session.end_time):
-            raise ValidationError({'new_date': ['That is the session\'s current time.']})
+        _require_possible(session, day, start, end)
         if times.at(day, start) <= moment:
-            raise ValidationError({'new_date': ['The new time must be in the future.']})
-        _require_free_own_time(session, day, start)
-        ss = session.student_subject
+            raise ValidationError({'new_date': [clashes.PAST_MESSAGE]})
         # Tutors cannot override a clash, theirs or the student's.
-        clashes.enforce(
-            clashes.session_warnings(ss.tutor, ss.student, day, start, end, exclude_session=session), allow=False
-        )
+        clashes.enforce(move_warnings(session, day, start, end, moment), allow=False)
         fields = {'new_date': day, 'new_start_time': start, 'new_end_time': end}
 
     change = SessionChangeRequest.objects.create(
