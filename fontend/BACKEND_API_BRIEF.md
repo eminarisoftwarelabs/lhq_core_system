@@ -953,7 +953,9 @@ without a rate.
 
 UI: `/timetable` (staff: master timetable with filters; tutor: own week
 with free time shaded), the session panel (`SessionPanel`, opened with
-`?session=<id>`), `/timetable/requests` (staff queue),
+`?session=<id>`; view options in the URL, `?view=day&date=YYYY-MM-DD` for
+one day and `?hours=fit|morning|afternoon`, none meaning the week from 07:00
+to 21:00), `/timetable/requests` (staff queue),
 `/student-subjects/new?student=<id>` (staff, reached from the student page's
 "Add a subject"; there is no list page or sidebar item for student subjects),
 the student page (header with enrolled-on, Subjects, Upcoming sessions,

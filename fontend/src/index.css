@@ -2425,6 +2425,29 @@ legend {
   }
 }
 
+.tt-note {
+  margin: 0 0 var(--space-3);
+}
+
+/* View and Hours choices. On a phone they fold behind .tt-view__toggle. */
+.tt-view__panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tt-view .tt-view__toggle {
+  display: none;
+}
+
+.tt-view__chevron {
+  transition: transform var(--transition-fast);
+}
+
+.tt-view__toggle[aria-expanded='true'] .tt-view__chevron {
+  transform: rotate(180deg);
+}
+
 .tt-weekbar {
   display: flex;
   align-items: center;
@@ -2736,6 +2759,71 @@ legend {
 .tt-session--missed {
   border-style: dashed;
   border-left-style: solid;
+}
+
+/* One day on show: a single wide column, so a block lays its details out
+   in a row and keeps them even when short. */
+.tt-grid.tt-grid--day {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.tt-grid--day .tt-grid__day-full {
+  display: inline;
+}
+
+.tt-grid--day .tt-grid__day-short {
+  display: none;
+}
+
+.tt-grid--day .tt-session__content {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+.tt-grid--day .tt-session--compact .tt-session__meta,
+.tt-grid--day .tt-session--compact .tt-session__time {
+  display: block;
+}
+
+.tt-grid--day .tt-session--compact .tt-session__badge {
+  display: inline-flex;
+}
+
+.tt-session__status {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* A lesson running past the edge of the hours on show: that edge is
+   dashed and square, with a chevron pointing the way it continues. */
+.tt-session.tt-session--cut-before {
+  border-top: 2px dashed var(--tone);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.tt-session.tt-session--cut-after {
+  border-bottom: 2px dashed var(--tone);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tt-session__more {
+  position: absolute;
+  right: 3px;
+  color: var(--text-primary);
+}
+
+.tt-session__more--before {
+  top: 1px;
+}
+
+.tt-session__more--after {
+  bottom: 1px;
 }
 
 .tt-session:active {
@@ -6679,5 +6767,47 @@ fieldset.teaching-form__fields {
     left: 0;
     right: 0;
     width: auto;
+  }
+}
+
+/* Phone: one "View options" button opens both choices underneath it. */
+@media (max-width: 767px) {
+  .tt-view {
+    position: relative;
+    width: 100%;
+  }
+
+  .tt-view .tt-view__toggle {
+    display: inline-flex;
+    width: 100%;
+  }
+
+  .tt-view__panel {
+    display: none;
+  }
+
+  .tt-view__panel.tt-view__panel--open {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-input);
+    background: var(--bg-surface);
+    box-shadow: 0 14px 32px -12px color-mix(in srgb, var(--shadow-color) 45%, transparent);
+  }
+
+  .tt-view .view-switch {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .tt-view .view-switch__option {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }

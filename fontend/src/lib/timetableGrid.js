@@ -17,6 +17,15 @@ export const WEEKDAYS = [
 export const FULL_DAY_START = 7 * 60
 export const FULL_DAY_END = 21 * 60
 export const DEFAULT_SESSION_MINUTES = 60
+export const NOON = 12 * 60
+
+// The timetable's Hours choices; the first is the default.
+export const HOUR_MODES = [
+  { value: 'all', label: 'All day' },
+  { value: 'fit', label: 'Fit to lessons' },
+  { value: 'morning', label: 'Morning' },
+  { value: 'afternoon', label: 'Afternoon' },
+]
 
 /** '14:05:00' or '14:05' -> 845. */
 export function toMinutes(value) {
@@ -56,6 +65,43 @@ export function gridBounds(items) {
     end = Math.max(end, Math.ceil(item.end / 60) * 60)
   }
   return { start, end }
+}
+
+/**
+ * The window for an Hours choice. `lessons` are the items on show (the
+ * week or the one day, after filters); `free` is a tutor's free time.
+ *
+ * - 'all': gridBounds of both.
+ * - 'fit': from the whole hour at or before the earliest lesson to the
+ *   whole hour at or after the latest end. With no lesson it falls back
+ *   to 'all' and says so with `empty`.
+ * - 'morning' / 'afternoon': 07:00-12:00 / 12:00-21:00, fixed.
+ */
+export function hourWindow(mode, lessons, free = []) {
+  if (mode === 'morning') return { start: FULL_DAY_START, end: NOON, empty: false }
+  if (mode === 'afternoon') return { start: NOON, end: FULL_DAY_END, empty: false }
+  if (mode === 'fit' && lessons.length > 0) {
+    return {
+      start: Math.floor(Math.min(...lessons.map((l) => l.start)) / 60) * 60,
+      end: Math.ceil(Math.max(...lessons.map((l) => l.end)) / 60) * 60,
+      empty: false,
+    }
+  }
+  return { ...gridBounds([...lessons, ...free]), empty: mode === 'fit' }
+}
+
+/**
+ * The part of [start, end) inside the window, or null if none of it is:
+ * {start, end, cutBefore, cutAfter}. Touching an edge is not inside.
+ */
+export function clipToWindow(start, end, bounds) {
+  if (end <= bounds.start || start >= bounds.end) return null
+  return {
+    start: Math.max(start, bounds.start),
+    end: Math.min(end, bounds.end),
+    cutBefore: start < bounds.start,
+    cutAfter: end > bounds.end,
+  }
 }
 
 /**

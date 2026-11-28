@@ -161,3 +161,28 @@ describe('timetable: unlogged sessions stand out', () => {
     })
   }
 })
+
+describe('timetable: view options', () => {
+  const phone = (selector, prop) =>
+    rules
+      .filter((r) => r.selector === selector && r.media?.includes('767px'))
+      .flatMap((r) => r.decls.filter((d) => d.prop === prop))
+      .at(-1)?.value
+
+  it('gives Day view one wide column, on any width', () => {
+    expect(decl('.tt-grid.tt-grid--day', 'grid-template-columns')).toBe('52px minmax(0, 1fr)')
+  })
+
+  it('shows the controls inline on a wide screen and behind one button on a phone', () => {
+    expect(decl('.tt-view .tt-view__toggle', 'display')).toBe('none')
+    expect(decl('.tt-view__panel', 'display')).toBe('flex')
+    expect(phone('.tt-view .tt-view__toggle', 'display')).toBe('inline-flex')
+    expect(phone('.tt-view__panel', 'display')).toBe('none')
+    expect(phone('.tt-view__panel.tt-view__panel--open', 'display')).toBe('flex')
+  })
+
+  it('marks a cut lesson with a dashed edge in its own tone', () => {
+    expect(decl('.tt-session.tt-session--cut-before', 'border-top')).toBe('2px dashed var(--tone)')
+    expect(decl('.tt-session.tt-session--cut-after', 'border-bottom')).toBe('2px dashed var(--tone)')
+  })
+})

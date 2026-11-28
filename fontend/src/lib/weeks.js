@@ -21,12 +21,32 @@ export function dateInWeek(weekStart, day) {
   return new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + day)
 }
 
-/** A '?week=' value, accepted only if it's a real Monday. */
-export function parseWeekParam(value) {
+/** A '?date=' value, accepted only if it's a real 'YYYY-MM-DD' date. */
+export function parseDateParam(value) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const date = parseDateOnly(value)
   if (Number.isNaN(date.getTime()) || toDateOnlyString(date) !== value) return null
-  return date.getDay() === 1 ? value : null
+  return value
+}
+
+/** A '?week=' value, accepted only if it's a real Monday. */
+export function parseWeekParam(value) {
+  const date = parseDateParam(value)
+  return date && parseDateOnly(date).getDay() === 1 ? date : null
+}
+
+/** "Tuesday 1 December 2026" from 'YYYY-MM-DD'. */
+export function formatLongDate(value) {
+  const date = parseDateOnly(value)
+  const weekday = date.toLocaleDateString('en-GB', { weekday: 'long' })
+  const month = date.toLocaleDateString('en-GB', { month: 'long' })
+  return `${weekday} ${date.getDate()} ${month} ${date.getFullYear()}`
+}
+
+/** "Today" / "Tomorrow" / "Yesterday", or null further out. */
+export function relativeDayLabel(value, today = new Date()) {
+  const diff = Math.round((parseDateOnly(value) - parseDateOnly(toDateOnlyString(today))) / (24 * 60 * 60 * 1000))
+  return { 0: 'Today', 1: 'Tomorrow', [-1]: 'Yesterday' }[diff] ?? null
 }
 
 const dayMonth = (date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })

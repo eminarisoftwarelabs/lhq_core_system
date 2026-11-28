@@ -1,5 +1,5 @@
-import { ArrowRightLeft, Clock, Clock3, Laptop } from 'lucide-react'
-import { fromMinutes, formatRange, layoutLanes, toMinutes, WEEKDAYS } from '../../lib/timetableGrid'
+import { ArrowRightLeft, ChevronDown, ChevronUp, Clock, Clock3, Laptop } from 'lucide-react'
+import { clipToWindow, formatRange, fromMinutes, layoutLanes, toMinutes, WEEKDAYS } from '../../lib/timetableGrid'
 import { formatShortDay, sessionTone, statusLabel, weekDates } from '../../lib/sessions'
 
 // Below this many minutes a block shows one line; the rest is in its
@@ -14,11 +14,13 @@ function span(start, end, bounds) {
   return { top: pct(start, bounds), height: `calc(${pct(end, bounds)} - ${pct(start, bounds)})` }
 }
 
-function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
+function SessionBlock({ item, bounds, placement, showTutor, detailed, onOpen }) {
   const { session, start, end } = item
+  // The part inside the window; a lesson running past an edge is cut there.
+  const shown = clipToWindow(start, end, bounds)
   const status = session.display_status
   const range = formatRange(start, end)
-  const compact = end - start < COMPACT_BELOW_MINUTES
+  const compact = shown.end - shown.start < COMPACT_BELOW_MINUTES
   const pending = Boolean(session.pending_request)
   const moved = Boolean(session.was_moved)
   const who = showTutor ? `${session.student.name} · ${session.tutor.name}` : session.student.name
@@ -29,15 +31,25 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
     statusLabel(status),
     pending ? 'change requested' : null,
     moved ? 'moved' : null,
+    shown.cutBefore ? `continues before ${fromMinutes(bounds.start)}` : null,
+    shown.cutAfter ? `continues after ${fromMinutes(bounds.end)}` : null,
   ]
     .filter(Boolean)
     .join(', ')
 
   return (
     <div
-      className={`tt-session tt-session--${sessionTone(session)}${compact ? ' tt-session--compact' : ''}`}
+      className={[
+        'tt-session',
+        `tt-session--${sessionTone(session)}`,
+        compact && 'tt-session--compact',
+        shown.cutBefore && 'tt-session--cut-before',
+        shown.cutAfter && 'tt-session--cut-after',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{
-        ...span(start, end, bounds),
+        ...span(shown.start, shown.end, bounds),
         left: `calc(${(placement.lane / placement.lanes) * 100}% + 2px)`,
         width: `calc(${100 / placement.lanes}% - 4px)`,
       }}
@@ -48,7 +60,7 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
             {pending && <Clock size={11} strokeWidth={2.25} className="tt-session__flag" aria-hidden="true" />}
             {moved && <ArrowRightLeft size={11} strokeWidth={2.25} className="tt-session__flag tt-session__flag--moved" aria-hidden="true" />}
             {session.mode === 'ONLINE' && <Laptop size={11} strokeWidth={2} className="tt-session__flag" aria-hidden="true" />}
-            {session.subject.name}
+            {detailed ? session.subject.display_name : session.subject.name}
           </span>
           {status === 'UNLOGGED' && (
             <span className="tt-session__badge" aria-hidden="true">
@@ -58,7 +70,15 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
           )}
           <span className="tt-session__meta">{who}</span>
           <span className="tt-session__time">{range}</span>
+          {/* The Unlogged badge above already says it. */}
+          {detailed && status !== 'UNLOGGED' && <span className="tt-session__status">{statusLabel(status)}</span>}
         </span>
+        {shown.cutBefore && (
+          <ChevronUp size={12} strokeWidth={2.5} className="tt-session__more tt-session__more--before" aria-hidden="true" />
+        )}
+        {shown.cutAfter && (
+          <ChevronDown size={12} strokeWidth={2.5} className="tt-session__more tt-session__more--after" aria-hidden="true" />
+        )}
       </button>
     </div>
   )
@@ -69,20 +89,37 @@ function SessionBlock({ item, bounds, placement, showTutor, onOpen }) {
  * sessions.toGridItems; `free` (optional) is seven lists of {start_time,
  * end_time} shaded as the tutor's free time. Clicking a block calls
  * onOpen(session). On a phone one day shows at a time (`mobileDay`).
+ *
+ * `onlyDay` (0-6) shows that one day as a wide column with fuller blocks.
+ * Only what falls inside `bounds` is drawn.
  */
-export function SessionWeekGrid({ weekStart, items, bounds, free, showTutor, todayIndex, nowMinutes, mobileDay, onOpen }) {
+export function SessionWeekGrid({
+  weekStart,
+  items,
+  bounds,
+  free,
+  showTutor,
+  todayIndex,
+  nowMinutes,
+  mobileDay,
+  onlyDay = null,
+  onOpen,
+}) {
   const dates = weekDates(weekStart)
+  const single = onlyDay !== null
+  const columns = single ? WEEKDAYS.filter((w) => w.day === onlyDay) : WEEKDAYS
+  const hiddenOnPhone = (day) => (single || day === mobileDay ? '' : ' tt-grid__hide-mobile')
   const hours = []
   for (let m = bounds.start; m < bounds.end; m += 60) hours.push(m)
   const showNow = todayIndex !== null && nowMinutes >= bounds.start && nowMinutes <= bounds.end
 
   return (
-    <div className="tt-grid" style={{ '--tt-hours': (bounds.end - bounds.start) / 60 }}>
+    <div className={`tt-grid${single ? ' tt-grid--day' : ''}`} style={{ '--tt-hours': (bounds.end - bounds.start) / 60 }}>
       <div className="tt-grid__corner" aria-hidden="true" />
-      {WEEKDAYS.map(({ day, label, short }) => (
+      {columns.map(({ day, label, short }) => (
         <div
           key={label}
-          className={`tt-grid__day-head${day === todayIndex ? ' tt-grid__day-head--today' : ''}${day === mobileDay ? '' : ' tt-grid__hide-mobile'}`}
+          className={`tt-grid__day-head${day === todayIndex ? ' tt-grid__day-head--today' : ''}${hiddenOnPhone(day)}`}
         >
           <span className="tt-grid__day-name">
             {day === todayIndex && (
@@ -107,8 +144,8 @@ export function SessionWeekGrid({ weekStart, items, bounds, free, showTutor, tod
         ))}
       </div>
 
-      {WEEKDAYS.map(({ day, label }) => {
-        const dayItems = items.filter((item) => item.day === day)
+      {columns.map(({ day, label }) => {
+        const dayItems = items.filter((item) => item.day === day && clipToWindow(item.start, item.end, bounds))
         const lanes = layoutLanes(dayItems)
         return (
           <div
@@ -116,17 +153,21 @@ export function SessionWeekGrid({ weekStart, items, bounds, free, showTutor, tod
             data-testid={`tt-day-${day}`}
             aria-label={`${label} ${formatShortDay(dates[day])}`}
             role="group"
-            className={`tt-grid__column${day === todayIndex ? ' tt-grid__column--today' : ''}${day === mobileDay ? '' : ' tt-grid__hide-mobile'}`}
+            className={`tt-grid__column${day === todayIndex ? ' tt-grid__column--today' : ''}${hiddenOnPhone(day)}`}
           >
-            {(free?.[day] ?? []).map((block) => (
-              <div
-                key={`${block.start_time}-${block.end_time}`}
-                className="tt-free"
-                data-testid="tt-free"
-                title={`Free ${block.start_time}–${block.end_time}`}
-                style={span(toMinutes(block.start_time), toMinutes(block.end_time), bounds)}
-              />
-            ))}
+            {(free?.[day] ?? []).map((block) => {
+              const shown = clipToWindow(toMinutes(block.start_time), toMinutes(block.end_time), bounds)
+              if (!shown) return null
+              return (
+                <div
+                  key={`${block.start_time}-${block.end_time}`}
+                  className="tt-free"
+                  data-testid="tt-free"
+                  title={`Free ${block.start_time}–${block.end_time}`}
+                  style={span(shown.start, shown.end, bounds)}
+                />
+              )
+            })}
             {dayItems.map((item) => (
               <SessionBlock
                 key={item.key}
@@ -134,6 +175,7 @@ export function SessionWeekGrid({ weekStart, items, bounds, free, showTutor, tod
                 bounds={bounds}
                 placement={lanes.get(item.key)}
                 showTutor={showTutor}
+                detailed={single}
                 onOpen={onOpen}
               />
             ))}

@@ -76,3 +76,21 @@ describe('relativeWeekLabel', () => {
     expect(relativeWeekLabel('2026-03-30', d(2026, 3, 25))).toBe('Next week')
   })
 })
+
+describe('single days', () => {
+  it('accepts only a real date', async () => {
+    const { parseDateParam } = await import('./weeks')
+    expect(parseDateParam('2026-12-01')).toBe('2026-12-01')
+    for (const bad of ['2026-02-30', 'soon', '', null]) expect(parseDateParam(bad)).toBeNull()
+  })
+
+  it('names a day in full, with Today, Tomorrow and Yesterday', async () => {
+    const { formatLongDate, relativeDayLabel } = await import('./weeks')
+    expect(formatLongDate('2026-12-01')).toBe('Tuesday 1 December 2026')
+    const today = new Date(2026, 10, 30, 23, 0)
+    expect(relativeDayLabel('2026-11-30', today)).toBe('Today')
+    expect(relativeDayLabel('2026-12-01', today)).toBe('Tomorrow')
+    expect(relativeDayLabel('2026-11-29', today)).toBe('Yesterday')
+    expect(relativeDayLabel('2026-12-05', today)).toBeNull()
+  })
+})

@@ -5,12 +5,22 @@ import { useAuth } from '../auth/useAuth'
 import { SessionAlertMenu } from '../components/timetable/SessionAlertMenu'
 import { SessionPanel } from '../components/timetable/SessionPanel'
 import { SessionWeekGrid } from '../components/timetable/SessionWeekGrid'
+import { ViewControls } from '../components/timetable/ViewControls'
 import { sessionChangeRequestsApi, sessionsApi, studentSubjectsApi, tutorsApi } from '../lib/api'
-import { parseDateOnly } from '../lib/dateWindow'
-import { errorText, LEGEND, statusLabel, statusTone, toGridItems, weekEnd } from '../lib/sessions'
-import { gridBounds, toMinutes, WEEKDAYS } from '../lib/timetableGrid'
+import { parseDateOnly, toDateOnlyString } from '../lib/dateWindow'
+import { addDays, errorText, LEGEND, statusLabel, statusTone, toGridItems, weekEnd } from '../lib/sessions'
+import { HOUR_MODES, hourWindow, toMinutes, WEEKDAYS } from '../lib/timetableGrid'
 import { usePageTitle } from '../lib/usePageTitle'
-import { addWeeks, formatWeekRange, parseWeekParam, relativeWeekLabel, weekStartOf } from '../lib/weeks'
+import {
+  addWeeks,
+  formatLongDate,
+  formatWeekRange,
+  parseDateParam,
+  parseWeekParam,
+  relativeDayLabel,
+  relativeWeekLabel,
+  weekStartOf,
+} from '../lib/weeks'
 
 function todayIndexFor(week, now) {
   return week === weekStartOf(now) ? (now.getDay() + 6) % 7 : null
@@ -32,14 +42,29 @@ function filterOptions(studentSubjects) {
  * filterable by tutor, subject and student, with the change-request queue
  * a click away. A tutor gets their own week with their free time shaded.
  * Either way a session opens in the session panel (?session=<id>); a link
- * with no week also moves the grid to that session's week.
+ * with no week or day also moves the grid to that session's.
+ *
+ * The view choices live in the URL: ?view=day&date=YYYY-MM-DD for one day
+ * (else ?week=<Monday>), &hours=fit|morning|afternoon. None of them means
+ * this week, all day.
  */
 export function TimetablePage() {
   const { user, isStaffLevel } = useAuth()
   usePageTitle(isStaffLevel ? 'Timetable' : 'My Timetable')
   const [params, setParams] = useSearchParams()
   const now = useMemo(() => new Date(), [])
-  const week = parseWeekParam(params.get('week')) ?? weekStartOf(now)
+  const today = toDateOnlyString(now)
+  const view = params.get('view') === 'day' ? 'day' : 'week'
+  const hours = HOUR_MODES.find((m) => m.value === params.get('hours'))?.value ?? 'all'
+  const weekParam = parseWeekParam(params.get('week'))
+  // The day on show in Day view: the one named, else today if it is in the
+  // week asked for, else that week's Monday.
+  const day =
+    view === 'day'
+      ? (parseDateParam(params.get('date')) ?? (weekParam && weekParam !== weekStartOf(now) ? weekParam : today))
+      : null
+  const week = day ? weekStartOf(parseDateOnly(day)) : (weekParam ?? weekStartOf(now))
+  const dayIndex = day ? (parseDateOnly(day).getDay() + 6) % 7 : null
   const filters = { tutor: params.get('tutor') ?? '', subject: params.get('subject') ?? '', student: params.get('student') ?? '' }
   const openId = params.get('session') ? Number(params.get('session')) : null
   const tutorId = user?.tutor_profile?.id ?? null
@@ -150,7 +175,7 @@ export function TimetablePage() {
     }
   }, [isStaffLevel, reload])
 
-  const items = useMemo(() => toGridItems(sessions ?? [], week), [sessions, week])
+  const items = toGridItems(sessions ?? [], week)
   const freeItems = useMemo(
     () =>
       (free ?? []).flatMap((blocks, day) =>
@@ -158,55 +183,84 @@ export function TimetablePage() {
       ),
     [free],
   )
-  const bounds = gridBounds([...items, ...freeItems])
-  const relative = relativeWeekLabel(week, now)
+  // What is on screen: the week, or the one day.
+  const onShow = (item) => dayIndex === null || item.day === dayIndex
+  const lessons = items.filter(onShow)
+  const bounds = hourWindow(hours, lessons, freeItems.filter(onShow))
+  const relative = day ? relativeDayLabel(day, now) : relativeWeekLabel(week, now)
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
 
+  // The URL changes that put `date` on screen in the current view.
+  function showing(date) {
+    if (view === 'day') return { date, week: null }
+    const target = weekStartOf(parseDateOnly(date))
+    return { week: target === weekStartOf(now) ? null : target }
+  }
+
   // Opens a session from the unlogged / missed lists, moving the grid to
-  // its week first if it is not the one on screen.
+  // its week or day first if it is not the one on screen.
   function openFromList(session) {
-    const target = weekStartOf(parseDateOnly(session.date))
-    setParam({ session: session.id, week: target === weekStartOf(now) ? null : target })
+    setParam({ session: session.id, ...showing(session.date) })
   }
 
   // A deep link (?session=<id> from a notification or a request) names no
-  // week: show the one the session is in.
-  function showWeekOf(session) {
-    if (params.get('week')) return
-    const target = weekStartOf(parseDateOnly(session.date))
-    if (target !== weekStartOf(now)) setParam({ week: target })
+  // week or day: show the one the session is in.
+  function showDateOf(session) {
+    if (params.get(view === 'day' ? 'date' : 'week')) return
+    const onScreen = view === 'day' ? session.date === day : weekStartOf(parseDateOnly(session.date)) === week
+    if (!onScreen) setParam(showing(session.date))
   }
+
+  function changeView(next) {
+    if (next === view) return
+    if (next === 'day') {
+      const date = week === weekStartOf(now) ? today : week
+      setParam({ view: 'day', date, week: null })
+    } else {
+      setParam({ view: null, date: null, week: week === weekStartOf(now) ? null : week })
+    }
+  }
+
+  function step(direction) {
+    const to = day ? { date: addDays(parseDateOnly(day), direction), week: null } : { week: addWeeks(week, direction) }
+    setParam({ ...to, session: null })
+  }
+
+  const unit = day ? 'day' : 'week'
+  const awayFromNow = day ? day !== today : week !== weekStartOf(now)
+  const nothingToFit = hours === 'fit' && bounds.empty
 
   return (
     <div className="page page--timetable">
       <div className="tt-toolbar">
         <div className="tt-weekbar">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Previous week"
-            onClick={() => setParam({ week: addWeeks(week, -1), session: null })}
-          >
+          <button type="button" className="icon-button" aria-label={`Previous ${unit}`} onClick={() => step(-1)}>
             <ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <div className="tt-weekbar__title">
-            <span className="tt-weekbar__range">{formatWeekRange(week)}</span>
+            <span className="tt-weekbar__range">{day ? formatLongDate(day) : formatWeekRange(week)}</span>
             {relative && <span className="tt-weekbar__relative">{relative}</span>}
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Next week"
-            onClick={() => setParam({ week: addWeeks(week, 1), session: null })}
-          >
+          <button type="button" className="icon-button" aria-label={`Next ${unit}`} onClick={() => step(1)}>
             <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
-          {week !== weekStartOf(now) && (
-            <button type="button" className="button button--secondary button--compact" onClick={() => setParam({ week: null })}>
-              This week
+          {awayFromNow && (
+            <button
+              type="button"
+              className="button button--secondary button--compact"
+              onClick={() => setParam(day ? { date: today, week: null, session: null } : { week: null })}
+            >
+              {day ? 'Today' : 'This week'}
             </button>
           )}
         </div>
+
+        <ViewControls
+          view={view}
+          hours={hours}
+          onView={changeView}
+          onHours={(next) => setParam({ hours: next === 'all' ? null : next })}
+        />
 
         <div className="tt-toolbar__actions">
           <SessionAlertMenu kind="unlogged" sessions={unlogged} showTutor={isStaffLevel} onOpen={openFromList} now={now} />
@@ -264,19 +318,21 @@ export function TimetablePage() {
         )}
       </ul>
 
-      <div className="period-toggle tt-day-tabs" role="group" aria-label="Day">
-        {WEEKDAYS.map(({ day, short }) => (
-          <button
-            key={short}
-            type="button"
-            className={`period-toggle__option${day === mobileDay ? ' period-toggle__option--active' : ''}`}
-            aria-pressed={day === mobileDay}
-            onClick={() => setMobileDay(day)}
-          >
-            {short}
-          </button>
-        ))}
-      </div>
+      {!day && (
+        <div className="period-toggle tt-day-tabs" role="group" aria-label="Day">
+          {WEEKDAYS.map(({ day: weekday, short }) => (
+            <button
+              key={short}
+              type="button"
+              className={`period-toggle__option${weekday === mobileDay ? ' period-toggle__option--active' : ''}`}
+              aria-pressed={weekday === mobileDay}
+              onClick={() => setMobileDay(weekday)}
+            >
+              {short}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <p className="form-error" role="alert">
@@ -286,6 +342,11 @@ export function TimetablePage() {
       {!sessions && !error && <p className="form-note">Loading…</p>}
       {sessions && (
         <>
+          {nothingToFit && (
+            <p className="form-note tt-note" role="status">
+              No lessons in this period.
+            </p>
+          )}
           <SessionWeekGrid
             weekStart={week}
             items={items}
@@ -295,14 +356,17 @@ export function TimetablePage() {
             todayIndex={todayIndex}
             nowMinutes={nowMinutes}
             mobileDay={mobileDay}
+            onlyDay={dayIndex}
             onOpen={(session) => setParam({ session: session.id })}
           />
-          {sessions.length === 0 && (
+          {!nothingToFit && (day ? sessions.every((s) => s.date !== day) : sessions.length === 0) && (
             <div className="empty-state">
               <span className="empty-state__icon">
                 <CalendarClock size={22} strokeWidth={1.75} aria-hidden="true" />
               </span>
-              <p>{isStaffLevel ? 'No sessions this week.' : 'You have no sessions this week.'}</p>
+              <p>
+                {isStaffLevel ? 'No sessions' : 'You have no sessions'} {day ? 'on this day.' : 'this week.'}
+              </p>
             </div>
           )}
         </>
@@ -313,7 +377,7 @@ export function TimetablePage() {
           key={openId}
           sessionId={openId}
           onClose={() => setParam({ session: null })}
-          onLoaded={showWeekOf}
+          onLoaded={showDateOf}
           onChanged={() => setReload((n) => n + 1)}
         />
       )}

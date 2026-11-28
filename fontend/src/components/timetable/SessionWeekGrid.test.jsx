@@ -94,6 +94,47 @@ describe('SessionWeekGrid', () => {
     expect(free).toHaveAttribute('title', 'Free 14:00–16:00')
   })
 
+  it('shows one wide day with the subject, student, tutor and status', () => {
+    renderGrid(
+      [
+        makeSession({ id: 1, date: '2026-11-17', start_time: '14:00', end_time: '14:30', status: 'HELD', display_status: 'HELD' }),
+        makeSession({ id: 2, date: '2026-11-18' }),
+      ],
+      { onlyDay: 1 },
+    )
+    expect(screen.getByTestId('tt-day-1')).not.toHaveClass('tt-grid__hide-mobile')
+    expect(screen.queryByTestId('tt-day-2')).not.toBeInTheDocument()
+    const block = within(screen.getByTestId('tt-day-1')).getByRole('button')
+    expect(block).toHaveTextContent('IGCSE Physics')
+    expect(block).toHaveTextContent('Takondwa Banda · Mr Banda')
+    expect(within(block).getByText('Held')).toHaveClass('tt-session__status')
+    expect(block.closest('.tt-grid')).toHaveClass('tt-grid--day')
+  })
+
+  it('cuts a lesson at the window edge, marks it, and leaves out what is outside', () => {
+    renderGrid(
+      [
+        makeSession({ id: 1, date: '2026-11-16', start_time: '11:30', end_time: '12:30' }),
+        makeSession({ id: 2, date: '2026-11-17', start_time: '14:00', end_time: '15:00' }),
+      ],
+      {
+        bounds: { start: 7 * 60, end: 12 * 60 },
+        free: [[{ start_time: '10:00', end_time: '13:00' }], [{ start_time: '14:00', end_time: '16:00' }], [], [], [], [], []],
+      },
+    )
+    const button = within(screen.getByTestId('tt-day-0')).getByRole('button')
+    expect(button).toHaveAccessibleName(/11:30–12:30.*continues after 12:00/)
+    const block = button.closest('.tt-session')
+    expect(block).toHaveClass('tt-session--cut-after')
+    expect(block).not.toHaveClass('tt-session--cut-before')
+    expect(block.style.top).toBe('90%')
+    expect(block.style.height).toBe('calc(10%)')
+    expect(block.querySelector('.tt-session__more--after')).not.toBeNull()
+    expect(within(screen.getByTestId('tt-day-1')).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('tt-day-0')).getByTestId('tt-free').style.height).toBe('calc(40%)')
+    expect(within(screen.getByTestId('tt-day-1')).queryByTestId('tt-free')).not.toBeInTheDocument()
+  })
+
   it('opens a session on click', () => {
     const session = makeSession({ date: '2026-11-20' })
     const onOpen = renderGrid([session])

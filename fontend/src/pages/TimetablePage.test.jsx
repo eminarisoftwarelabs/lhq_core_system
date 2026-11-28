@@ -272,6 +272,127 @@ describe('TimetablePage for staff (master timetable)', () => {
   })
 })
 
+describe('TimetablePage view options', () => {
+  const pressed = (group, name) => within(screen.getByRole('group', { name: group })).getByRole('button', { name })
+  const dayColumns = () => screen.queryAllByTestId(/^tt-day-/)
+  const hourLabels = () => [...document.querySelectorAll('.tt-grid__hour-label')].map((el) => el.textContent)
+  // Monday morning, Tuesday afternoon.
+  const twoLessons = [
+    makeSession({ id: 1, date: '2026-11-16', start_time: '09:00', end_time: '10:00' }),
+    makeSession({ id: 2, date: '2026-11-18', start_time: '15:30', end_time: '16:30', student: { id: 2, name: 'Grace Chirwa' } }),
+  ]
+  const useLessons = () =>
+    mockListSessions.mockImplementation((params) => (params.state ? Promise.resolve([]) : Promise.resolve(twoLessons)))
+
+  it('is the week, 07:00 to 21:00, with no URL parameters', async () => {
+    renderPage()
+    await screen.findByText('16 – 22 Nov 2026')
+    await screen.findByTestId('tt-day-0')
+    expect(dayColumns()).toHaveLength(7)
+    expect(hourLabels()[0]).toBe('07:00')
+    expect(hourLabels().at(-1)).toBe('20:00')
+    expect(pressed('View', 'Week')).toHaveAttribute('aria-pressed', 'true')
+    expect(pressed('Hours', 'All day')).toHaveAttribute('aria-pressed', 'true')
+    expect(search()).toBe('')
+  })
+
+  it('switches to today alone, steps by day and comes back to that week', async () => {
+    useLessons()
+    renderPage()
+    await screen.findByTestId('tt-day-0')
+    fireEvent.click(pressed('View', 'Day'))
+    expect(await screen.findByText('Wednesday 18 November 2026')).toBeInTheDocument()
+    expect(dayColumns()).toHaveLength(1)
+    expect(screen.getByTestId('tt-day-2')).toBeInTheDocument()
+    expect(search()).toBe('?view=day&date=2026-11-18')
+    expect(screen.queryByRole('group', { name: 'Day' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByText('Thursday 19 November 2026')).toBeInTheDocument()
+    expect(screen.getByText('No sessions on this day.')).toBeInTheDocument()
+    for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByText('Monday 23 November 2026')).toBeInTheDocument()
+    await waitFor(() => expect(mockListSessions).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-11-23' })))
+
+    fireEvent.click(pressed('View', 'Week'))
+    expect(await screen.findByText('23 – 29 Nov 2026')).toBeInTheDocument()
+    expect(search()).toBe('?week=2026-11-23')
+    fireEvent.click(pressed('View', 'Day'))
+    expect(await screen.findByText('Monday 23 November 2026')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    expect(await screen.findByText('Wednesday 18 November 2026')).toBeInTheDocument()
+  })
+
+  it('fits the hours to the lessons on show, after the day is chosen too', async () => {
+    useLessons()
+    renderPage()
+    await screen.findByTestId('tt-day-0')
+    fireEvent.click(pressed('Hours', 'Fit to lessons'))
+    await waitFor(() => expect(hourLabels()[0]).toBe('09:00'))
+    expect(hourLabels().at(-1)).toBe('16:00')
+    expect(search()).toBe('?hours=fit')
+    fireEvent.click(pressed('View', 'Day'))
+    await waitFor(() => expect(hourLabels()).toEqual(['15:00', '16:00']))
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByText('No lessons in this period.')).toBeInTheDocument()
+    expect(hourLabels()[0]).toBe('07:00')
+    expect(screen.queryByText('No sessions on this day.')).not.toBeInTheDocument()
+  })
+
+  it('Morning hides an afternoon lesson, Afternoon the morning one', async () => {
+    useLessons()
+    renderPage()
+    await screen.findByRole('button', { name: /Grace Chirwa/ })
+    fireEvent.click(pressed('Hours', 'Morning'))
+    expect(screen.queryByRole('button', { name: /Grace Chirwa/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /IGCSE Physics, Takondwa Banda/ })).toBeInTheDocument()
+    expect(hourLabels().at(-1)).toBe('11:00')
+    fireEvent.click(pressed('Hours', 'Afternoon'))
+    expect(screen.queryByRole('button', { name: /Takondwa Banda/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Grace Chirwa/ })).toBeInTheDocument()
+    fireEvent.click(pressed('Hours', 'All day'))
+    expect(search()).toBe('')
+  })
+
+  it('keeps the choices through a reload from the URL', async () => {
+    useLessons()
+    renderPage('/timetable?view=day&date=2026-11-16&hours=morning')
+    expect(await screen.findByText('Monday 16 November 2026')).toBeInTheDocument()
+    await screen.findByRole('button', { name: /Takondwa Banda/ })
+    expect(dayColumns()).toHaveLength(1)
+    expect(pressed('View', 'Day')).toHaveAttribute('aria-pressed', 'true')
+    expect(pressed('Hours', 'Morning')).toHaveAttribute('aria-pressed', 'true')
+    expect(hourLabels().at(-1)).toBe('11:00')
+  })
+
+  it('ignores nonsense in the URL', async () => {
+    renderPage('/timetable?view=month&date=soon&hours=night')
+    await screen.findByTestId('tt-day-0')
+    expect(dayColumns()).toHaveLength(7)
+    expect(pressed('Hours', 'All day')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('opens a linked session on its own day', async () => {
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 44, date: '2026-12-03' }))
+    renderPage('/timetable?view=day&session=44')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByText('Thursday 3 December 2026')).toBeInTheDocument()
+    expect(search()).toContain('date=2026-12-03')
+    expect(search()).toContain('session=44')
+  })
+
+  it('moves Day view to the day of a session chosen from the unlogged list', async () => {
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 20, date: '2026-11-15' }))
+    renderPage('/timetable?view=day&date=2026-11-18')
+    fireEvent.click(await screen.findByRole('button', { name: '2 unlogged' }))
+    fireEvent.click(screen.getByRole('button', { name: /Chikondi Mbewe/ }))
+    expect(await screen.findByText('Sunday 15 November 2026')).toBeInTheDocument()
+    expect(search()).toContain('session=20')
+    expect(search()).toContain('view=day')
+  })
+})
+
 describe('TimetablePage for a tutor', () => {
   beforeEach(() => {
     mockUseAuth.mockReturnValue({ user: TUTOR_USER, isStaffLevel: false })
