@@ -18,6 +18,8 @@ const THEME_CASES = [
 ]
 
 const TONES = ['scheduled', 'unlogged', 'held', 'not-held', 'missed', 'cancelled', 'moved']
+// A move or cancel request's status pill, and the tone token it borrows.
+const REQUEST_TONES = { pending: 'unlogged', approved: 'held', rejected: 'not-held', withdrawn: 'cancelled' }
 
 function decl(selector, prop) {
   return rules
@@ -89,6 +91,14 @@ describe('timetable: layout', () => {
   })
 })
 
+describe('timetable: request status pills', () => {
+  it('borrow the contrast-checked status tones', () => {
+    for (const [name, tone] of Object.entries(REQUEST_TONES)) {
+      expect(decl(`.status-pill--${name}`, '--tone'), name).toBe(`var(--status-${tone})`)
+    }
+  })
+})
+
 describe('timetable: no hardcoded colors in the new rules', () => {
   const PREFIXES = [
     '.tt-',
@@ -103,6 +113,7 @@ describe('timetable: no hardcoded colors in the new rules', () => {
     '.time-compare',
     '.month-nav',
     '.move-picker',
+    '.request-detail',
   ]
   const COLOR_PROPS = /^(color|background|background-color|border|border-color|border-left|border-left-color|text-decoration-color|box-shadow|outline|--tone)$/
 

@@ -861,7 +861,8 @@ starts then) comes back as one `NOT_POSSIBLE` warning with
 `can_override: false`.
 
 UI: `MoveTimePicker` in the move dialog (staff) and Ask to move (tutor).
-Suggested times by day, Show next week (to 28 days), Pick another time with
+Suggested times as a Day dropdown (days with free times, with a count) and a
+Time dropdown, Show next week (to 28 days), Pick another time with
 the check after a 400ms pause.
 
 ### Change request object and endpoints
@@ -882,14 +883,36 @@ the check after a 400ms pause.
 - `GET /session-change-requests/?status=PENDING` - staff all, a tutor
   their own; each row adds `current: {date, start_time, end_time,
   status}`, `student`, `subject`, `tutor`.
+  `?since=YYYY-MM-DD` (dashboard cards): pending ones plus those approved
+  or rejected on or after that day, latest activity first; withdrawn ones
+  are left out.
+- `GET /session-change-requests/{id}/` - one row in the same shape, with
+  the full `reject_reason`. Staff any; a tutor their own (404 otherwise).
 - `POST /session-change-requests/{id}/approve/` `{allow_clash?}` (staff):
   applies it exactly like a direct move or cancel, clash-checked again.
 - `POST /session-change-requests/{id}/reject/` `{reason}` (staff).
 - `POST /session-change-requests/{id}/withdraw/` (the tutor, pending only).
 
-The tutor's notifications are short ("Your request to move the Mon 23 Nov
-16:00 session was not approved. Open My Timetable for the reason."); the
-reason is on the request.
+Notifications are short and complete, and each link is one click to the
+message:
+
+| Event | To | Link |
+|---|---|---|
+| New request | staff reviewers | `/timetable/requests/{id}` |
+| Approved or rejected | the tutor | `/timetable/requests/{id}` |
+| Admin moves or cancels directly | the tutor | `/timetable?session={id}` |
+
+For example "Your request to move Thoko's IGCSE Physics on Mon 30 Nov was
+not approved. Tap to see why." The reason is only on the request. A request
+is deleted with its session, so a link to one can 404 if a later slot change
+removed that never-logged session.
+
+UI: `/timetable/requests/:id` (`SessionChangeRequestDetailPage`, staff and
+tutor) shows status (Pending, Approved, Rejected, Withdrawn), what was
+asked, both reasons, **Open session**, Approve / Reject for staff and
+Withdraw for the tutor while pending. Dashboards: tutor **My requests**
+(`?since=` 14 days ago), admin **Requests waiting** (`?status=PENDING`,
+hidden when empty).
 
 ### `GET /tutors/{id}/free-slots/?week=YYYY-MM-DD`
 

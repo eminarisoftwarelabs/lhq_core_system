@@ -6,6 +6,7 @@ import { sessionsApi, tutorsApi } from '../../lib/api'
 import { toDateOnlyString } from '../../lib/dateWindow'
 import { formatShortDay, statusLabel, statusTone, timeLeft } from '../../lib/sessions'
 import { SessionPanel } from '../timetable/SessionPanel'
+import { MyRequestsCard } from './MyRequestsCard'
 
 // The countdowns move on their own; the list itself only reloads after a log.
 const TICK_MS = 30 * 1000
@@ -145,6 +146,8 @@ export function TutorDashboard() {
           </ul>
         )}
       </section>
+
+      <MyRequestsCard reload={reload} />
 
       <section className="recent-enrollments" aria-label="Today">
         <div className="recent-enrollments__header">

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { canSeeCompanyOverview } from '../auth/permissions'
 import { useAuth } from '../auth/useAuth'
 import { OwnerDashboard } from '../components/dashboard/OwnerDashboard'
+import { RequestsWaitingCard } from '../components/dashboard/RequestsWaitingCard'
 import { TutorDashboard } from '../components/dashboard/TutorDashboard'
 import { academicsApi, clientsApi, enquiriesApi, enrollmentsApi, tutorsApi } from '../lib/api'
 import { formatShortDate, isWithinDays } from '../lib/dateWindow'
@@ -148,6 +149,8 @@ function StaffDashboard() {
           )
         })}
       </div>
+
+      {isStaffLevel && <RequestsWaitingCard />}
 
       {isStaffLevel && (
         <section className="recent-enrollments">

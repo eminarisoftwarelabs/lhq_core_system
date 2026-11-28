@@ -38,6 +38,11 @@ urlpatterns = [
     ),
     path('session-change-requests/', sv.SessionChangeRequestListView.as_view(), name='session-change-request-list'),
     path(
+        'session-change-requests/<int:pk>/',
+        sv.SessionChangeRequestDetailView.as_view(),
+        name='session-change-request-detail',
+    ),
+    path(
         'session-change-requests/<int:pk>/approve/',
         sv.SessionChangeRequestApproveView.as_view(),
         name='session-change-request-approve',

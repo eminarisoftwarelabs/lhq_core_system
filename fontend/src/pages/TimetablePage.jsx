@@ -31,7 +31,8 @@ function filterOptions(studentSubjects) {
  * The timetable. Staff get the master timetable: every tutor's sessions,
  * filterable by tutor, subject and student, with the change-request queue
  * a click away. A tutor gets their own week with their free time shaded.
- * Either way a session opens in the session panel (?session=<id>).
+ * Either way a session opens in the session panel (?session=<id>); a link
+ * with no week also moves the grid to that session's week.
  */
 export function TimetablePage() {
   const { user, isStaffLevel } = useAuth()
@@ -166,6 +167,14 @@ export function TimetablePage() {
   function openFromList(session) {
     const target = weekStartOf(parseDateOnly(session.date))
     setParam({ session: session.id, week: target === weekStartOf(now) ? null : target })
+  }
+
+  // A deep link (?session=<id> from a notification or a request) names no
+  // week: show the one the session is in.
+  function showWeekOf(session) {
+    if (params.get('week')) return
+    const target = weekStartOf(parseDateOnly(session.date))
+    if (target !== weekStartOf(now)) setParam({ week: target })
   }
 
   return (
@@ -304,6 +313,7 @@ export function TimetablePage() {
           key={openId}
           sessionId={openId}
           onClose={() => setParam({ session: null })}
+          onLoaded={showWeekOf}
           onChanged={() => setReload((n) => n + 1)}
         />
       )}

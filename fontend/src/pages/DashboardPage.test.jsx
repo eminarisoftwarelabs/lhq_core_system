@@ -11,9 +11,11 @@ const mockListEnrollments = vi.fn()
 const mockListSessions = vi.fn()
 const mockGetHours = vi.fn()
 const mockGetOverview = vi.fn()
+const mockListRequests = vi.fn()
 
 vi.mock('../lib/api', () => ({
   sessionsApi: { list: (...args) => mockListSessions(...args) },
+  sessionChangeRequestsApi: { list: (...args) => mockListRequests(...args) },
   overviewApi: { get: (...args) => mockGetOverview(...args) },
   enquiriesApi: { list: (...args) => mockListEnquiries(...args) },
   clientsApi: {
@@ -89,6 +91,7 @@ const TUTOR = {
 beforeEach(() => {
   mockGetOverview.mockReset().mockResolvedValue(overview)
   mockListSessions.mockReset().mockResolvedValue([])
+  mockListRequests.mockReset().mockResolvedValue([])
   mockGetHours.mockReset().mockResolvedValue({ month: '2026-11', hours: '6.00', sessions_held: 4 })
   mockListEnquiries.mockReset().mockResolvedValue({ count: 4, results: [] })
   mockSearchStudents.mockReset().mockResolvedValue({ count: 12, results: [] })
@@ -120,6 +123,22 @@ afterEach(() => {
 })
 
 describe('DashboardPage', () => {
+  it('shows an Admin the requests waiting for them', async () => {
+    mockUseAuth.mockReturnValue({ user: { full_name: 'Wanangwa Banda', role: 'ADMIN' }, isStaffLevel: true })
+    mockListRequests.mockResolvedValue([
+      {
+        id: 4,
+        kind: 'CANCEL',
+        tutor: { name: 'Mr Banda' },
+        student: { name: 'Takondwa Banda' },
+        subject: { display_name: 'IGCSE Physics' },
+        current: { date: '2026-11-23', start_time: '16:00', end_time: '17:00' },
+      },
+    ])
+    renderPage()
+    expect(await screen.findByRole('link', { name: /Mr Banda · Takondwa Banda/ })).toHaveAttribute('href', '/timetable/requests/4')
+  })
+
   it('shows an Admin the day-to-day staff dashboard, never the company overview', async () => {
     mockUseAuth.mockReturnValue({
       user: { full_name: 'Wanangwa Banda', role: 'ADMIN' },

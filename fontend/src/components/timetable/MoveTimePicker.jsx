@@ -85,8 +85,8 @@ function LiveCheck({ check, checking, asStaff }) {
 }
 
 /**
- * Where to move a session to: free times for the tutor and the student,
- * grouped by day (from GET move-options), or a time typed by hand with a
+ * Where to move a session to: a Day and a Time dropdown of free times for
+ * the tutor and the student (from GET move-options), or a time typed by hand with a
  * live clash check (POST check-move) shortly after typing stops.
  *
  * Controlled: `value` is {date, start, end} or null (nothing picked yet);
@@ -104,6 +104,8 @@ export function MoveTimePicker({ session, asStaff, value, onChange, onCheck, dis
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [manual, setManual] = useState(false)
+  // The day chosen in the dropdown; the first free day until then.
+  const [chosenDay, setChosenDay] = useState(null)
   // The last check-move answer and the typed time it was for.
   const [checked, setChecked] = useState({ key: null, result: null })
 
@@ -180,10 +182,22 @@ export function MoveTimePicker({ session, asStaff, value, onChange, onCheck, dis
     onCheck?.(null)
   }
 
-  function pick(day, time) {
-    onChange({ date: day.date, start: time.start, end: time.end })
+  const day = days.find((d) => d.date === chosenDay) ?? days[0] ?? null
+  // The picked start, only while it belongs to the day on show.
+  const pickedStart = !manual && value && day && value.date === day.date ? value.start : ''
+
+  function pickDay(date) {
+    setChosenDay(date)
+    // The old time belonged to another day.
+    onChange(null)
+    onCheck?.(null)
+  }
+
+  function pickTime(start) {
+    const time = day.times.find((t) => t.start === start)
+    onChange(time ? { date: day.date, start: time.start, end: time.end } : null)
     // A suggested time is free by construction.
-    onCheck?.({ ok: true, warnings: [], can_override: false })
+    onCheck?.(time ? { ok: true, warnings: [], can_override: false } : null)
   }
 
   function openManual() {
@@ -198,7 +212,6 @@ export function MoveTimePicker({ session, asStaff, value, onChange, onCheck, dis
   }
 
   const canLoadMore = loadedTo !== null && loadedTo < limit
-  const isPicked = (day, time) => !manual && value && value.date === day.date && value.start === time.start
 
   return (
     <div className="move-picker">
@@ -228,33 +241,29 @@ export function MoveTimePicker({ session, asStaff, value, onChange, onCheck, dis
             </p>
           )}
 
-          {days.length > 0 && (
-            <div className="move-picker__days">
-              {days.map((day) => {
-                const headingId = `${idBase}-${day.date}`
-                return (
-                  <div key={day.date} className="move-picker__day">
-                    <h5 id={headingId} className="move-picker__day-name">
-                      {formatShortDay(day.date)}
-                    </h5>
-                    <div className="move-picker__times" role="group" aria-labelledby={headingId}>
-                      {day.times.map((time) => (
-                        <button
-                          key={time.start}
-                          type="button"
-                          className="move-picker__time"
-                          aria-pressed={Boolean(isPicked(day, time))}
-                          aria-label={`${formatShortDay(day.date)} ${time.start} to ${time.end}`}
-                          disabled={disabled}
-                          onClick={() => pick(day, time)}
-                        >
-                          {time.start}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
+          {day && (
+            <div className="move-picker__selects">
+              <div className="field">
+                <label htmlFor={`${idBase}-day`}>Day</label>
+                <select id={`${idBase}-day`} value={day.date} disabled={disabled} onChange={(e) => pickDay(e.target.value)}>
+                  {days.map((d) => (
+                    <option key={d.date} value={d.date}>
+                      {formatShortDay(d.date)} ({d.times.length} {d.times.length === 1 ? 'time' : 'times'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor={`${idBase}-time`}>Time</label>
+                <select id={`${idBase}-time`} value={pickedStart} disabled={disabled} onChange={(e) => pickTime(e.target.value)}>
+                  <option value="">Choose a time</option>
+                  {day.times.map((t) => (
+                    <option key={t.start} value={t.start}>
+                      {t.start} to {t.end}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
 

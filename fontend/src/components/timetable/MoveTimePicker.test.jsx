@@ -33,6 +33,9 @@ function Harness({ asStaff = true, onCheck = () => {} }) {
   )
 }
 
+const optionsOf = (select) => [...select.options].map((o) => o.textContent)
+const picked = () => JSON.parse(screen.getByTestId('value').textContent)
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 18, 12, 0))
@@ -44,34 +47,48 @@ afterEach(() => {
 })
 
 describe('MoveTimePicker: suggestions', () => {
-  it('lists free times grouped by day for the next two weeks and picks one', async () => {
+  it('offers the free days and the chosen day’s times as two dropdowns', async () => {
     mockOptions.mockResolvedValue(TWO_DAYS)
     render(<Harness />)
 
     expect(await screen.findByText('60 minute lesson')).toBeInTheDocument()
     expect(mockOptions).toHaveBeenCalledWith(101, { from: '2026-11-18', to: '2026-12-01' })
-    const tuesday = screen.getByRole('group', { name: 'Tue 24 Nov' })
-    expect(within(tuesday).getAllByRole('button').map((b) => b.textContent)).toEqual(['14:00', '15:30'])
-    expect(screen.getByRole('group', { name: 'Wed 25 Nov' })).toBeInTheDocument()
+    const day = screen.getByLabelText('Day')
+    const time = screen.getByLabelText('Time')
+    expect(optionsOf(day)).toEqual(['Tue 24 Nov (2 times)', 'Wed 25 Nov (1 time)'])
+    expect(day).toHaveValue('2026-11-24')
+    expect(optionsOf(time)).toEqual(['Choose a time', '14:00 to 15:00', '15:30 to 16:30'])
+    expect(time).toHaveValue('')
 
-    const time = within(tuesday).getByRole('button', { name: 'Tue 24 Nov 15:30 to 16:30' })
-    expect(time).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(time)
-    expect(time).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(time, { target: { value: '15:30' } })
     expect(screen.getByText('Move to Tue 24 Nov, 15:30 to 16:30')).toBeInTheDocument()
-    expect(JSON.parse(screen.getByTestId('value').textContent)).toEqual({ date: '2026-11-24', start: '15:30', end: '16:30' })
+    expect(picked()).toEqual({ date: '2026-11-24', start: '15:30', end: '16:30' })
+
+    // Another day: its own times, and the old pick is dropped.
+    fireEvent.change(day, { target: { value: '2026-11-25' } })
+    expect(optionsOf(time)).toEqual(['Choose a time', '09:00 to 10:00'])
+    expect(time).toHaveValue('')
+    expect(picked()).toBeNull()
+    expect(screen.queryByText(/^Move to/)).not.toBeInTheDocument()
+    fireEvent.change(time, { target: { value: '09:00' } })
+    expect(picked()).toEqual({ date: '2026-11-25', start: '09:00', end: '10:00' })
+    fireEvent.change(time, { target: { value: '' } })
+    expect(picked()).toBeNull()
   })
 
-  it('Show next week loads seven more days, up to 28 days ahead', async () => {
+  it('Show next week adds days to the list, up to 28 days ahead', async () => {
     mockOptions
       .mockResolvedValueOnce(TWO_DAYS)
       .mockResolvedValueOnce({ length_minutes: 60, days: [{ date: '2026-12-03', times: [{ start: '10:00', end: '11:00' }] }] })
       .mockResolvedValueOnce({ length_minutes: 60, days: [] })
     render(<Harness />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Show next week' }))
-    expect(await screen.findByRole('group', { name: 'Thu 3 Dec' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Tue 24 Nov' })).toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText('Day'), { target: { value: '2026-11-25' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show next week' }))
+    expect(await screen.findByRole('option', { name: 'Thu 3 Dec (1 time)' })).toBeInTheDocument()
+    expect(optionsOf(screen.getByLabelText('Day'))).toHaveLength(3)
+    // The chosen day stays chosen.
+    expect(screen.getByLabelText('Day')).toHaveValue('2026-11-25')
     expect(mockOptions).toHaveBeenLastCalledWith(101, { from: '2026-12-02', to: '2026-12-08' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Show next week' }))
@@ -139,7 +156,7 @@ describe('MoveTimePicker: picking another time', () => {
     expect(await screen.findByText('This time is free for the tutor and the student.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to suggested times' }))
-    expect(screen.getByRole('group', { name: 'Tue 24 Nov' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Day')).toHaveValue('2026-11-24')
     expect(screen.getByTestId('value').textContent).toBe('null')
   })
 })

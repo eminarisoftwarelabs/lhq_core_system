@@ -174,7 +174,7 @@ describe('SessionPanel: changes', () => {
     fireEvent.change(within(form).getByLabelText('Reason'), { target: { value: 'Exam' } })
     // Nothing picked yet.
     expect(within(form).getByRole('button', { name: 'Send request' })).toBeDisabled()
-    fireEvent.click(await within(form).findByRole('button', { name: 'Tue 24 Nov 10:00 to 11:00' }))
+    fireEvent.change(await within(form).findByLabelText('Time'), { target: { value: '10:00' } })
     expect(within(form).getByText('Move to Tue 24 Nov, 10:00 to 11:00')).toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: 'Send request' }))
 
@@ -195,7 +195,7 @@ describe('SessionPanel: changes', () => {
     renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Ask to move/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
+    fireEvent.change(await screen.findByLabelText('Time'), { target: { value: '16:00' } })
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'x' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
     const notice = await screen.findByRole('alert')
@@ -269,7 +269,7 @@ describe('SessionPanel: changes', () => {
     const { onChanged } = renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Move/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
+    fireEvent.change(await screen.findByLabelText('Time'), { target: { value: '16:00' } })
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Room' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move session' }))
     const notice = await screen.findByRole('alert')
@@ -288,7 +288,7 @@ describe('SessionPanel: changes', () => {
     renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /Move/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Tue 24 Nov 16:00 to 17:00' }))
+    fireEvent.change(await screen.findByLabelText('Time'), { target: { value: '16:00' } })
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Room' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move session' }))
     fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Cancel' }))

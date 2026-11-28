@@ -8,8 +8,12 @@ place (date, start, end) after a clash check, makes it a one-off
 (slot null, so later slot changes leave it alone) and records where it
 came from in a MOVE SessionLogEvent."""
 
+from datetime import time
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from academics.models import (
@@ -138,7 +142,7 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
     )
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
-        notify([_tutor_user(session)], messages.session_moved(was, session), messages.TUTOR_TIMETABLE_LINK)
+        notify([_tutor_user(session)], messages.session_moved(was, session), messages.session_link(session))
     # A move into the past (booked anyway) may leave it unloggable; keep
     # the plan whole.
     rebalance.rebalance(ss)
@@ -163,7 +167,7 @@ def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True):
     )
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
-        notify([_tutor_user(session)], messages.session_cancelled(session), messages.TUTOR_TIMETABLE_LINK)
+        notify([_tutor_user(session)], messages.session_cancelled(session), messages.session_link(session))
     # A cancelled session does not use up the plan: one more is added at
     # the end.
     rebalance.rebalance(session.student_subject)
@@ -238,8 +242,21 @@ def request_session_change(session, actor, kind, reason, new_date=None, new_star
         session=session, kind=kind, reason=reason, requested_by=actor, **fields
     )
     tutor = session.student_subject.tutor
-    notify(reviewers_for(tutor), messages.change_requested(tutor, session, kind), messages.STAFF_SESSION_REQUESTS_LINK)
+    notify(reviewers_for(tutor), messages.change_requested(tutor, session, kind), messages.request_link(change))
     return change
+
+
+def pending_or_decided_since(qs, day):
+    """The requests in `qs` still pending, or approved or rejected on or
+    after `day` (local time), latest activity first. Withdrawn ones are
+    left out."""
+    decided = Q(
+        status__in=[SessionChangeStatus.APPROVED, SessionChangeStatus.REJECTED],
+        reviewed_at__gte=times.at(day, time.min),
+    )
+    return qs.filter(Q(status=SessionChangeStatus.PENDING) | decided).order_by(
+        Coalesce('reviewed_at', 'created_at').desc(), '-id'
+    )
 
 
 def _lock_pending(change):
@@ -285,19 +302,19 @@ def approve_session_change(change, actor, allow_clash=False):
     else:
         cancel_session(session, actor, change.reason, keep_request=change, tell_tutor=False)
     _reviewed(change, actor, SessionChangeStatus.APPROVED)
-    notify([_tutor_user(session)], messages.change_approved(session, change.kind), messages.TUTOR_TIMETABLE_LINK)
+    notify([_tutor_user(session)], messages.change_approved(session, change.kind), messages.request_link(change))
     return change
 
 
 @transaction.atomic
 def reject_session_change(change, actor, reason):
     """Live data is untouched. The tutor is told briefly; the full reason
-    is shown on the session in My Timetable."""
+    is shown on the request's page (and on the session)."""
     require_staff(actor)
     reason = _reason(reason)
     change = _lock_pending(change)
     _reviewed(change, actor, SessionChangeStatus.REJECTED, reason)
-    notify([_tutor_user(change.session)], messages.change_rejected(change.session, change.kind), messages.TUTOR_TIMETABLE_LINK)
+    notify([_tutor_user(change.session)], messages.change_rejected(change.session, change.kind), messages.request_link(change))
     return change
 
 

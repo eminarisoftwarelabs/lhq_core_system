@@ -516,12 +516,18 @@ def change_response(request, pk):
 
 class SessionChangeRequestListView(APIView):
     """GET /session-change-requests/?status=PENDING - staff all, a tutor
-    their own. Newest first, unpaginated."""
+    their own. Newest first, unpaginated.
+
+    ?since=YYYY-MM-DD (dashboards): pending requests plus those approved
+    or rejected on or after that day, latest activity first."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        parameters=[OpenApiParameter('status', str, description='PENDING, APPROVED, REJECTED or CANCELLED.')],
+        parameters=[
+            OpenApiParameter('status', str, description='PENDING, APPROVED, REJECTED or CANCELLED.'),
+            OpenApiParameter('since', str, description='YYYY-MM-DD: pending, or decided on or after this day.'),
+        ],
         responses=s.StaffChangeRequestSerializer(many=True),
     )
     def get(self, request):
@@ -531,7 +537,21 @@ class SessionChangeRequestListView(APIView):
             if status_param not in SessionChangeStatus.values:
                 raise ValidationError({'status': [f'Must be one of: {", ".join(SessionChangeStatus.values)}.']})
             qs = qs.filter(status=status_param)
+        since = _date_param(request.query_params, 'since')
+        if since:
+            qs = changes.pending_or_decided_since(qs, since)
         return Response(s.StaffChangeRequestSerializer(qs, many=True).data)
+
+
+class SessionChangeRequestDetailView(APIView):
+    """GET /session-change-requests/{id}/ - one request with the tutor's
+    reason and the full answer. Staff any; a tutor their own (404)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=s.StaffChangeRequestSerializer)
+    def get(self, request, pk):
+        return change_response(request, pk)
 
 
 class SessionChangeRequestApproveView(APIView):

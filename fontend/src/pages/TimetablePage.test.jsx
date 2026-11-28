@@ -237,6 +237,28 @@ describe('TimetablePage for staff (master timetable)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('opens a linked session on its own week', async () => {
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 44, date: '2026-12-03' }))
+    renderPage('/timetable?session=44')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByText('30 Nov – 6 Dec 2026')).toBeInTheDocument()
+    expect(search()).toContain('session=44')
+    expect(search()).toContain('week=2026-11-30')
+  })
+
+  it('leaves a week named in the link alone, and adds none for this week', async () => {
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 1, date: '2026-11-16' }))
+    const first = renderPage('/timetable?session=1')
+    await screen.findByRole('dialog')
+    await screen.findByRole('heading', { name: /Physics/ })
+    expect(search()).not.toContain('week=')
+    first.unmount()
+    mockGetSession.mockResolvedValue(makeSessionDetail({ id: 1, date: '2026-12-03' }))
+    renderPage('/timetable?week=2026-11-16&session=1')
+    await screen.findByRole('heading', { name: /Physics/ })
+    expect(search()).toContain('week=2026-11-16')
+  })
+
   it('shows an empty week plainly', async () => {
     mockListSessions.mockResolvedValueOnce([])
     renderPage()

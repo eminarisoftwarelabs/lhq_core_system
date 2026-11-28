@@ -5,14 +5,22 @@ rejection reason is never put in a notification; the link opens the page
 that shows it in full."""
 
 from . import times
-from .clashes import tutor_name
+from .clashes import student_name, subject_name, tutor_name
 
-STAFF_SESSION_REQUESTS_LINK = '/timetable/requests'
-TUTOR_TIMETABLE_LINK = '/timetable'
 TUTOR_DASHBOARD_LINK = '/'
 
 # At most this many session times are listed in a reminder.
 REMINDER_LIST_LIMIT = 4
+
+
+def request_link(change):
+    """The page showing one move or cancel request and its answer."""
+    return f'/timetable/requests/{change.pk}'
+
+
+def session_link(session):
+    """The timetable with this session's panel open, on its week."""
+    return f'/timetable?session={session.pk}'
 
 
 def when(session):
@@ -28,19 +36,22 @@ def _verb(kind):
     return 'move' if kind == 'MOVE' else 'cancel'
 
 
+def _lesson(session):
+    """"Thoko's IGCSE Physics on Mon 30 Nov"."""
+    ss = session.student_subject
+    return f"{student_name(ss.student)}'s {subject_name(ss.subject)} on {times.fmt_date(session.date)}"
+
+
 def change_requested(tutor, session, kind):
-    return f'{tutor_name(tutor)} asked to {_verb(kind)} the {when(session)} session.'
+    return f'{tutor_name(tutor)} asked to {_verb(kind)} {_lesson(session)}. Tap to review.'
 
 
 def change_approved(session, kind):
-    return f'Your request to {_verb(kind)} the {when(session)} session was approved.'
+    return f'Your request to {_verb(kind)} {_lesson(session)} was approved.'
 
 
 def change_rejected(session, kind):
-    return (
-        f'Your request to {_verb(kind)} the {when(session)} session was not approved. '
-        'Open My Timetable for the reason.'
-    )
+    return f'Your request to {_verb(kind)} {_lesson(session)} was not approved. Tap to see why.'
 
 
 def session_moved(was, session):

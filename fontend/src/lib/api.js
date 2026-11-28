@@ -150,6 +150,7 @@ export const sessionsApi = {
 
 export const sessionChangeRequestsApi = {
   list: (params = {}) => apiFetch(`/session-change-requests/${toQuery(params)}`),
+  get: (id) => apiFetch(`/session-change-requests/${id}/`),
   approve: (id, allowClash = false) =>
     apiFetch(`/session-change-requests/${id}/approve/`, { method: 'POST', body: { allow_clash: allowClash } }),
   reject: (id, reason) => apiFetch(`/session-change-requests/${id}/reject/`, { method: 'POST', body: { reason } }),

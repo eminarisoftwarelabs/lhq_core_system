@@ -384,9 +384,10 @@ function HistorySection({ session }) {
 /**
  * Everything about one session: details, log it, plan its topics, move or
  * cancel it (staff) or ask to (its tutor), and its history. Calls
- * onChanged() after anything is saved so the timetable behind refreshes.
+ * onChanged() after anything is saved so the timetable behind refreshes,
+ * and onLoaded(session) once, when the session first arrives.
  */
-export function SessionPanel({ sessionId, onClose, onChanged }) {
+export function SessionPanel({ sessionId, onClose, onChanged, onLoaded }) {
   const { user, isStaffLevel } = useAuth()
   const [session, setSession] = useState(null)
   const [error, setError] = useState(null)
@@ -407,6 +408,13 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
       cancelled = true
     }
   }, [sessionId, reloadKey])
+
+  const loadedId = session?.id
+  useEffect(() => {
+    if (loadedId) onLoaded?.(session)
+    // Once per session: a later save or refetch must not move the page again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedId])
 
   function handleDone(updated) {
     setMode(null)
@@ -488,7 +496,14 @@ export function SessionPanel({ sessionId, onClose, onChanged }) {
         </p>
       )}
 
-      <RequestNote session={session} canWithdraw={own && !isStaffLevel} onWithdrawn={() => setReloadKey((k) => k + 1)} />
+      <RequestNote
+        session={session}
+        canWithdraw={own && !isStaffLevel}
+        onWithdrawn={() => {
+          setReloadKey((k) => k + 1)
+          onChanged?.()
+        }}
+      />
 
       {mode ? (
         <ChangeForm session={session} kind={mode} asStaff={isStaffLevel} onDone={handleDone} onBack={() => setMode(null)} />

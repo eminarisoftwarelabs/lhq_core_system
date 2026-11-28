@@ -17,6 +17,7 @@ import { DataPrivacyPage } from './pages/legal/DataPrivacyPage'
 import { LegalNoticePage } from './pages/legal/LegalNoticePage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { SessionChangeRequestDetailPage } from './pages/SessionChangeRequestDetailPage'
 import { SessionChangeRequestsPage } from './pages/SessionChangeRequestsPage'
 import { SetupPasswordPage } from './pages/SetupPasswordPage'
 import { StudentAssessmentPage } from './pages/StudentAssessmentPage'
@@ -61,6 +62,8 @@ function App() {
             <Route path="/subjects/:id/students/:studentId" element={<StudentAssessmentPage />} />
 
             <Route path="/timetable" element={<TimetablePage />} />
+            {/* Staff see any request, a tutor their own (the API decides). */}
+            <Route path="/timetable/requests/:id" element={<SessionChangeRequestDetailPage />} />
 
             <Route element={<ProtectedRoute staffOnly />}>
               <Route path="/users" element={<UsersListPage />} />

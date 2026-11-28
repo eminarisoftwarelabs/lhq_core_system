@@ -677,7 +677,9 @@ class ChangeTests(TestCase):
         self.session.refresh_from_db()
         self.assertEqual((self.session.status, self.session.date), (SessionStatus.SCHEDULED, date(2026, 11, 23)))
         self.assertEqual(change.status, SessionChangeStatus.PENDING)
-        self.assertTrue(Notification.objects.filter(recipient=self.admin, link=messages.STAFF_SESSION_REQUESTS_LINK).exists())
+        note = Notification.objects.get(recipient=self.admin)
+        self.assertEqual(note.link, f'/timetable/requests/{change.pk}')
+        self.assertRegex(note.message, r"^Mr Banda asked to move Student \d+'s IGCSE Subject \d+ on Mon 23 Nov\. Tap to review\.$")
 
         with at(WEDNESDAY):
             changes.approve_session_change(change, self.admin)
@@ -688,10 +690,10 @@ class ChangeTests(TestCase):
         )
         change.refresh_from_db()
         self.assertEqual(change.status, SessionChangeStatus.APPROVED)
-        self.assertEqual(
-            Notification.objects.filter(recipient=self.tutor.user).latest('id').message,
-            'Your request to move the Mon 23 Nov 16:00 session was approved.',
-        )
+        approved = Notification.objects.filter(recipient=self.tutor.user).latest('id')
+        self.assertEqual(approved.link, f'/timetable/requests/{change.pk}')
+        # The date asked about, not the new one.
+        self.assertRegex(approved.message, r"^Your request to move .+ on Mon 23 Nov was approved\.$")
         # Same row, no copy: still exactly 3 sessions.
         self.assertEqual(self.ss.sessions.count(), 3)
 
@@ -723,10 +725,15 @@ class ChangeTests(TestCase):
         self.session.refresh_from_db()
         self.assertEqual(self.session.status, SessionStatus.SCHEDULED)
         note = Notification.objects.filter(recipient=self.tutor.user).latest('id')
-        self.assertEqual(
-            note.message,
-            'Your request to move the Mon 23 Nov 16:00 session was not approved. Open My Timetable for the reason.',
-        )
+        self.assertEqual(note.link, f'/timetable/requests/{change.pk}')
+        self.assertRegex(note.message, r"^Your request to move .+ on Mon 23 Nov was not approved\. Tap to see why\.$")
+
+    def test_direct_move_and_cancel_link_to_the_session(self):
+        with at(WEDNESDAY):
+            changes.move_session(self.session, self.admin, date(2026, 11, 24), '10:00', '11:00', 'Room')
+            changes.cancel_session(self.session, self.admin, 'Holiday')
+        links = set(Notification.objects.filter(recipient=self.tutor.user).values_list('link', flat=True))
+        self.assertEqual(links, {f'/timetable?session={self.session.pk}'})
 
     def test_one_pending_request_per_session(self):
         with at(WEDNESDAY):
@@ -1056,7 +1063,9 @@ class MessageLengthTests(TestCase):
         sessions = list(ss.sessions.all())
         texts = [
             messages.change_requested(t, sessions[0], 'MOVE'),
+            messages.change_requested(t, sessions[0], 'CANCEL'),
             messages.change_approved(sessions[0], 'CANCEL'),
+            messages.change_rejected(sessions[0], 'CANCEL'),
             messages.change_rejected(sessions[0], 'MOVE'),
             messages.session_moved(messages.when_range(sessions[0]), sessions[1]),
             messages.session_cancelled(sessions[0]),

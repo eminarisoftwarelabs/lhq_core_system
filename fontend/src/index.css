@@ -2844,6 +2844,11 @@ legend {
 .status-pill--missed { --tone: var(--status-missed); }
 .status-pill--cancelled { --tone: var(--status-cancelled); }
 .status-pill--moved { --tone: var(--status-moved); }
+/* Move and cancel requests. */
+.status-pill--pending { --tone: var(--status-unlogged); }
+.status-pill--approved { --tone: var(--status-held); }
+.status-pill--rejected { --tone: var(--status-not-held); }
+.status-pill--withdrawn { --tone: var(--status-cancelled); }
 
 /* -- Session dialog ---------------------------------------------------------- */
 .tt-dialog__backdrop {
@@ -3147,68 +3152,15 @@ legend {
   margin: calc(var(--space-2) * -1) 0 0;
 }
 
-/* Scrolls inside the dialog when many days are loaded. */
-.move-picker__days {
-  display: flex;
-  flex-direction: column;
+.move-picker__selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  max-height: 320px;
-  overflow-y: auto;
-  padding-right: var(--space-1);
 }
 
-.move-picker__day {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.move-picker__day-name {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.move-picker__times {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.move-picker__time {
-  min-width: 64px;
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-button);
-  background: var(--bg-surface);
-  color: var(--text-primary);
+.move-picker__selects select {
+  width: 100%;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
-}
-
-.move-picker__time:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-surface-muted);
-}
-
-.move-picker__time:active {
-  transform: scale(0.97);
-}
-
-.move-picker__time:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.move-picker__time[aria-pressed='true'] {
-  border-color: var(--selected-bg);
-  background: var(--selected-bg);
-  color: var(--selected-fg);
 }
 
 .move-picker__more {
@@ -3580,6 +3532,7 @@ legend {
     min-width: 0;
   }
 
+  .move-picker__selects,
   .session-times,
   .tutor-hours,
   .time-compare {
@@ -6209,6 +6162,77 @@ fieldset.teaching-form__fields {
   margin-left: auto;
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+/* -- One request: /timetable/requests/<id> -- */
+.request-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.request-detail__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.request-detail__what {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.request-detail__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: 14px;
+}
+
+.request-detail__facts dt {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.request-detail__facts dd {
+  margin: 0;
+}
+
+.request-detail__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface-muted);
+}
+
+.request-detail__block h3 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.request-detail__block p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Reasons keep the line breaks they were typed with. */
+.request-detail__text {
+  white-space: pre-wrap;
+}
+
+.request-detail__open {
+  align-self: flex-start;
 }
 
 /* -- Header bell (NotificationBell) -- */

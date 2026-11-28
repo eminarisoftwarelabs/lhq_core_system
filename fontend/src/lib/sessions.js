@@ -55,8 +55,25 @@ export const STUDENT_SUBJECT_STATUS_LABELS = { ACTIVE: 'Active', ENDED: 'Ended',
 export const CHANGE_STATUS_LABELS = {
   PENDING: 'Pending',
   APPROVED: 'Approved',
-  REJECTED: 'Not approved',
+  REJECTED: 'Rejected',
   CANCELLED: 'Withdrawn',
+}
+
+// Status pill tone for each request status (.status-pill--<tone>).
+export const CHANGE_STATUS_TONES = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  CANCELLED: 'withdrawn',
+}
+
+export function kindLabel(kind) {
+  return kind === 'MOVE' ? 'Move' : 'Cancel'
+}
+
+/** "Mon 23 Nov, 16:00–17:00" */
+export function dayAndTime(date, start, end) {
+  return `${formatShortDay(date)}, ${start}–${end}`
 }
 
 /** "Monday 16:00–17:00" */

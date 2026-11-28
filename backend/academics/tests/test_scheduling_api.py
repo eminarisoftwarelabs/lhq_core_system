@@ -5,11 +5,11 @@ from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APITestCase
 
-from academics.models import Session, SessionStatus
+from academics.models import Session, SessionChangeRequest, SessionStatus
 from accounts.models import Role
 from core.models import Notification
 
-from .scheduling_helpers import MONDAY, TUESDAY, WEDNESDAY, at, book, slot, student, subject_with_topics, tutor, user
+from .scheduling_helpers import MONDAY, TUESDAY, WEDNESDAY, at, book, local, slot, student, subject_with_topics, tutor, user
 
 
 class ApiBase(APITestCase):
@@ -414,6 +414,78 @@ class SessionStateFilterTests(ApiBase):
                             expected = {s.pk for s in sessions if state.display_status(s, moment) == wanted}
                             got = set(Session.objects.filter(state.state_q(name, moment)).values_list('pk', flat=True))
                             self.assertEqual(got, expected, (name, moment))
+
+
+class ChangeRequestDetailApiTests(ApiBase):
+    def setUp(self):
+        super().setUp()
+        with at(WEDNESDAY):
+            self.ss = book(self.admin, self.tutor, the_subject=self.subject, the_student=self.pupil, planned=4)
+            self.sessions = list(self.ss.sessions.all())
+
+    def ask(self, session):
+        self.as_(self.tutor.user)
+        resp = self.client.post(
+            f'/api/sessions/{session.pk}/change-requests/', {'kind': 'CANCEL', 'reason': 'Family event'}, format='json'
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        return resp.data['pending_request']['id']
+
+    def decide(self, change_id, action='reject', **body):
+        self.as_(self.admin)
+        resp = self.client.post(f'/api/session-change-requests/{change_id}/{action}/', body, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_detail_returns_the_request_and_the_full_reason(self):
+        reason = 'First line.\n' + 'We cannot find a room that day. ' * 30
+        with at(WEDNESDAY):
+            change_id = self.ask(self.sessions[0])
+            self.decide(change_id, reason=reason)
+            for who in (self.admin, self.tutor.user):
+                self.as_(who)
+                data = self.client.get(f'/api/session-change-requests/{change_id}/').data
+                self.assertEqual(data['reject_reason'], reason.strip())
+                self.assertEqual((data['status'], data['kind'], data['reason']), ('REJECTED', 'CANCEL', 'Family event'))
+                self.assertEqual(data['reviewed_by_name'], self.admin.full_name)
+                self.assertIsNotNone(data['reviewed_at'])
+                self.assertEqual(data['session'], self.sessions[0].pk)
+                self.assertEqual((data['current']['date'], data['current']['start_time']), (date(2026, 11, 23), '16:00'))
+                self.assertEqual(data['student']['name'], 'Takondwa Banda')
+                self.assertEqual(data['tutor']['name'], 'Mr Banda')
+
+    def test_another_tutor_and_a_missing_request_are_404(self):
+        with at(WEDNESDAY):
+            change_id = self.ask(self.sessions[0])
+        self.as_(self.other.user)
+        self.assertEqual(self.client.get(f'/api/session-change-requests/{change_id}/').status_code, 404)
+        self.as_(self.admin)
+        self.assertEqual(self.client.get('/api/session-change-requests/999999/').status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(f'/api/session-change-requests/{change_id}/').status_code, 401)
+
+    def test_since_lists_pending_and_recent_decisions_latest_activity_first(self):
+        with at(WEDNESDAY, time(12)):
+            old = self.ask(self.sessions[0])
+            decided = self.ask(self.sessions[1])
+            withdrawn = self.ask(self.sessions[2])
+            self.as_(self.tutor.user)
+            self.client.post(f'/api/session-change-requests/{withdrawn}/withdraw/')
+            self.decide(old, reason='No')
+        SessionChangeRequest.objects.filter(pk=old).update(reviewed_at=local(date(2026, 11, 1), time(9)))
+        with at(WEDNESDAY, time(14)):
+            pending = self.ask(self.sessions[3])
+        # Asked first, answered last: it moves to the top.
+        with at(WEDNESDAY, time(15)):
+            self.decide(decided, 'approve')
+
+        def ids(since, who):
+            self.as_(who)
+            return [r['id'] for r in self.client.get(f'/api/session-change-requests/?since={since}').data]
+
+        self.assertEqual(ids('2026-11-04', self.tutor.user), [decided, pending])
+        self.assertEqual(ids('2026-11-01', self.tutor.user), [decided, pending, old])
+        self.assertEqual(ids('2026-11-01', self.other.user), [])
+        self.assertEqual(self.client.get('/api/session-change-requests/?since=soon').status_code, 400)
 
 
 class TutorEndpointsTests(ApiBase):

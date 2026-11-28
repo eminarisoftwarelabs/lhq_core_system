@@ -1,10 +1,10 @@
-import { ArrowRight, Check, ClipboardCheck, X } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { ClipboardCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ConflictNotice } from '../components/timetable/ConflictNotice'
-import { useToast } from '../components/toast/useToast'
+import { RequestActions } from '../components/timetable/RequestActions'
+import { TimeCompare } from '../components/timetable/TimeCompare'
 import { sessionChangeRequestsApi } from '../lib/api'
-import { bookingConflict, errorText, formatShortDay } from '../lib/sessions'
+import { errorText } from '../lib/sessions'
 import { formatStageAge } from '../lib/stageAge'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -13,107 +13,14 @@ function ageLabel(createdAt) {
   return age === 'Just now' ? age : `${age} ago`
 }
 
-function TimeCompare({ request }) {
-  const current = `${formatShortDay(request.current.date)}, ${request.current.start_time}–${request.current.end_time}`
-  const requested =
-    request.kind === 'MOVE'
-      ? `${formatShortDay(request.new_date)}, ${request.new_start_time}–${request.new_end_time}`
-      : 'Cancelled'
-  return (
-    <div className="time-compare">
-      <div className="time-compare__side">
-        <span className="time-compare__label">Now</span>
-        <span>{current}</span>
-      </div>
-      <ArrowRight className="time-compare__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />
-      <div className="time-compare__side">
-        <span className="time-compare__label">Requested</span>
-        <span>{requested}</span>
-      </div>
-    </div>
-  )
-}
-
 function RequestReview({ request, onReviewed }) {
-  const id = useId()
-  const { showToast } = useToast()
-  const [rejecting, setRejecting] = useState(false)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const [conflict, setConflict] = useState(null)
-
-  async function approve(allowClash = false) {
-    setBusy(true)
-    setError(null)
-    try {
-      const updated = await sessionChangeRequestsApi.approve(request.id, allowClash)
-      showToast('Request approved')
-      onReviewed(updated)
-    } catch (err) {
-      const found = bookingConflict(err)
-      if (found) setConflict(found)
-      else setError(errorText(err, 'Could not approve this request.'))
-      setBusy(false)
-    }
-  }
-
-  async function reject(event) {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      const updated = await sessionChangeRequestsApi.reject(request.id, reason)
-      showToast('Request not approved')
-      onReviewed(updated)
-    } catch (err) {
-      setError(errorText(err, 'Could not reject this request.'))
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="change-review">
       <TimeCompare request={request} />
       <p className="change-review__note">
         <span className="change-review__note-label">Reason from {request.tutor.name}:</span> {request.reason}
       </p>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      {conflict && (
-        <ConflictNotice conflict={conflict} busy={busy} onCancel={() => setConflict(null)} onOverride={() => approve(true)} />
-      )}
-      {!conflict &&
-        (rejecting ? (
-          <form className="change-review__reject" onSubmit={reject}>
-            <div className="field field--full">
-              <label htmlFor={`${id}-reason`}>Reason (the tutor sees this)</label>
-              <textarea id={`${id}-reason`} rows={2} value={reason} required onChange={(e) => setReason(e.target.value)} />
-            </div>
-            <div className="change-review__actions">
-              <button type="button" className="button button--secondary button--compact" onClick={() => setRejecting(false)} disabled={busy}>
-                Back
-              </button>
-              <button type="submit" className="button button--danger button--compact" disabled={busy || !reason.trim()}>
-                {busy ? 'Rejecting…' : 'Reject request'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="change-review__actions">
-            <button type="button" className="button button--secondary button--compact" disabled={busy} onClick={() => setRejecting(true)}>
-              <X size={14} strokeWidth={2} aria-hidden="true" />
-              Reject
-            </button>
-            <button type="button" className="button button--compact" disabled={busy} onClick={() => approve(false)}>
-              <Check size={14} strokeWidth={2.25} aria-hidden="true" />
-              {busy ? 'Approving…' : 'Approve'}
-            </button>
-          </div>
-        ))}
+      <RequestActions request={request} onReviewed={onReviewed} />
     </div>
   )
 }
