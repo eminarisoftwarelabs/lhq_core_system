@@ -366,6 +366,14 @@ describe('TimetablePage view options', () => {
     expect(hourLabels().at(-1)).toBe('11:00')
   })
 
+  it('puts the view choices beside the date, and the request buttons on the row below', async () => {
+    renderPage()
+    const alert = await screen.findByRole('button', { name: '2 unlogged' })
+    expect(screen.getByRole('group', { name: 'View' }).closest('.tt-toolbar')).not.toBeNull()
+    expect(alert.closest('.tt-controls')).not.toBeNull()
+    expect(screen.getByRole('link', { name: /Requests/ }).closest('.tt-controls')).not.toBeNull()
+  })
+
   it('ignores nonsense in the URL', async () => {
     renderPage('/timetable?view=month&date=soon&hours=night')
     await screen.findByTestId('tt-day-0')

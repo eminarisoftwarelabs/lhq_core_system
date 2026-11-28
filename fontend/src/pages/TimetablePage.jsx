@@ -261,7 +261,38 @@ export function TimetablePage() {
           onView={changeView}
           onHours={(next) => setParam({ hours: next === 'all' ? null : next })}
         />
+      </div>
 
+      {/* Filters (staff) on the left, what needs attention on the right. */}
+      <div className="tt-controls">
+        {isStaffLevel && (
+          <div className="tt-filters" role="group" aria-label="Filter the timetable">
+            <select aria-label="Tutor" value={filters.tutor} onChange={(e) => setParam({ tutor: e.target.value })}>
+              <option value="">All tutors</option>
+              {options.tutors.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Subject" value={filters.subject} onChange={(e) => setParam({ subject: e.target.value })}>
+              <option value="">All subjects</option>
+              {options.subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Student" value={filters.student} onChange={(e) => setParam({ student: e.target.value })}>
+              <option value="">All students</option>
+              {options.students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="tt-toolbar__actions">
           <SessionAlertMenu kind="unlogged" sessions={unlogged} showTutor={isStaffLevel} onOpen={openFromList} now={now} />
           {isStaffLevel && <SessionAlertMenu kind="missed" sessions={missed} showTutor onOpen={openFromList} now={now} />}
@@ -273,35 +304,6 @@ export function TimetablePage() {
           )}
         </div>
       </div>
-
-      {isStaffLevel && (
-        <div className="tt-filters" role="group" aria-label="Filter the timetable">
-          <select aria-label="Tutor" value={filters.tutor} onChange={(e) => setParam({ tutor: e.target.value })}>
-            <option value="">All tutors</option>
-            {options.tutors.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Subject" value={filters.subject} onChange={(e) => setParam({ subject: e.target.value })}>
-            <option value="">All subjects</option>
-            {options.subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Student" value={filters.student} onChange={(e) => setParam({ student: e.target.value })}>
-            <option value="">All students</option>
-            {options.students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
 
       <ul className="tt-legend" aria-label="Key">
         {LEGEND.map((status) => (

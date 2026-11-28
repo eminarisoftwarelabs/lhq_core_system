@@ -2258,7 +2258,23 @@ legend {
 .tt-toolbar__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+}
+
+/* The request and logging buttons are one height, whatever they are. */
+.tt-controls .tt-toolbar__actions .button,
+.tt-controls .tt-alert__toggle {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+}
+
+.tt-controls .tt-toolbar__actions .button {
+  padding-block: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 /* "N unlogged" / "N missed": buttons that open the list of those sessions. */
@@ -2266,10 +2282,9 @@ legend {
   position: relative;
 }
 
-.tt-toolbar .tt-alert__toggle {
+.tt-controls .tt-alert__toggle {
   --tone: var(--status-unlogged);
-  min-height: 36px;
-  padding: 6px 10px 6px 12px;
+  padding: 0 12px 0 14px;
   border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone) 14%, var(--bg-surface));
@@ -2279,16 +2294,16 @@ legend {
   gap: 6px;
 }
 
-.tt-toolbar .tt-alert__toggle:hover {
+.tt-controls .tt-alert__toggle:hover {
   background: color-mix(in srgb, var(--tone) 22%, var(--bg-surface));
 }
 
-.tt-toolbar .tt-alert__toggle:focus-visible {
+.tt-controls .tt-alert__toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.tt-toolbar .tt-alert__toggle--missed {
+.tt-controls .tt-alert__toggle--missed {
   --tone: var(--status-missed);
 }
 
@@ -2429,11 +2444,41 @@ legend {
   margin: 0 0 var(--space-3);
 }
 
+/* The row under the toolbar: filters (staff) and the request buttons, which
+   stay on the right even when there are no filters. */
+.tt-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.tt-controls .tt-toolbar__actions {
+  margin-left: auto;
+}
+
+/* A tutor with nothing waiting: no row, no gap. */
+.tt-controls:has(> .tt-toolbar__actions:only-child:empty) {
+  display: none;
+}
+
 /* View and Hours choices. On a phone they fold behind .tt-view__toggle. */
 .tt-view__panel {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* The same height as the filter selects beside them. */
+.tt-view .view-switch {
+  box-sizing: border-box;
+  min-height: 40px;
+}
+
+.tt-view .view-switch__option {
+  min-height: 0;
+  justify-content: center;
 }
 
 .tt-view .tt-view__toggle {
@@ -2479,15 +2524,19 @@ legend {
 
 .tt-filters {
   display: flex;
+  flex: 1 1 360px;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  min-width: 0;
 }
 
+/* The selects narrow (170px down to 110px) before the request buttons are
+   pushed onto another line, as with the sidebar open on a laptop. */
 .tt-filters select {
+  flex: 1 1 110px;
   width: auto;
-  min-width: 170px;
-  max-width: 100%;
+  min-width: 0;
+  max-width: 170px;
   min-height: 40px;
   padding: 8px 12px;
   font-size: 14px;
@@ -2792,6 +2841,15 @@ legend {
   display: inline-flex;
 }
 
+/* A short block has room for one line only: never wrap onto a clipped second. */
+.tt-grid--day .tt-session--compact .tt-session__content {
+  flex-wrap: nowrap;
+}
+
+.tt-grid--day .tt-session--compact .tt-session__content > * {
+  flex-shrink: 0;
+}
+
 .tt-session__status {
   font-size: 11px;
   font-weight: 700;
@@ -2816,6 +2874,12 @@ legend {
   position: absolute;
   right: 3px;
   color: var(--text-primary);
+}
+
+/* Text stops short of the chevron. */
+.tt-session--cut-before .tt-session__content,
+.tt-session--cut-after .tt-session__content {
+  margin-right: 14px;
 }
 
 .tt-session__more--before {
@@ -3613,11 +3677,20 @@ legend {
 
   .tt-weekbar__title {
     flex: 1;
+    align-items: center;
+    text-align: center;
+  }
+
+  /* "Thursday 26 November 2026" takes two lines rather than running under
+     the arrows. */
+  .tt-weekbar__range {
+    font-size: 15px;
+    white-space: normal;
   }
 
   .tt-filters select {
     flex: 1 1 140px;
-    min-width: 0;
+    max-width: 100%;
   }
 
   .move-picker__selects,

@@ -149,7 +149,7 @@ describe('timetable: unlogged sessions stand out', () => {
     })
 
     it(`keeps the unlogged and missed toolbar buttons readable in ${name}`, () => {
-      const toggle = '.tt-toolbar .tt-alert__toggle'
+      const toggle = '.tt-controls .tt-alert__toggle'
       expect(decl(toggle, 'color')).toBe('var(--text-primary)')
       for (const tone of ['unlogged', 'missed']) {
         // Hover is the strongest wash.
@@ -179,6 +179,32 @@ describe('timetable: view options', () => {
     expect(phone('.tt-view .tt-view__toggle', 'display')).toBe('inline-flex')
     expect(phone('.tt-view__panel', 'display')).toBe('none')
     expect(phone('.tt-view__panel.tt-view__panel--open', 'display')).toBe('flex')
+  })
+
+  it('keeps the toolbar buttons one height, centred', () => {
+    expect(decl('.tt-toolbar__actions', 'align-items')).toBe('center')
+    for (const selector of ['.tt-controls .tt-toolbar__actions .button', '.tt-controls .tt-alert__toggle']) {
+      expect(decl(selector, 'height'), selector).toBe('40px')
+    }
+  })
+
+  it('keeps the request buttons on the right of the second row, with no row when empty', () => {
+    expect(decl('.tt-controls .tt-toolbar__actions', 'margin-left')).toBe('auto')
+    expect(decl('.tt-controls:has(> .tt-toolbar__actions:only-child:empty)', 'display')).toBe('none')
+  })
+
+  it('lets the filters narrow so the request buttons stay on their row', () => {
+    // Sidebar open on a laptop: about 920px of page. Filters at their
+    // smallest basis plus the three buttons (about 415px) must fit.
+    const basis = Number(/^1 1 (\d+)px$/.exec(decl('.tt-filters', 'flex'))?.[1])
+    expect(basis + 415 + 12).toBeLessThanOrEqual(860)
+    expect(decl('.tt-filters select', 'min-width')).toBe('0')
+    expect(decl('.tt-filters select', 'max-width')).toBe('170px')
+  })
+
+  it('wraps a long date on a phone and keeps a short day block to one line', () => {
+    expect(phone('.tt-weekbar__range', 'white-space')).toBe('normal')
+    expect(decl('.tt-grid--day .tt-session--compact .tt-session__content', 'flex-wrap')).toBe('nowrap')
   })
 
   it('marks a cut lesson with a dashed edge in its own tone', () => {
