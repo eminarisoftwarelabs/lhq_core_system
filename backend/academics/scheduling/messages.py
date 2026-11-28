@@ -46,8 +46,10 @@ def change_requested(tutor, session, kind):
     return f'{tutor_name(tutor)} asked to {_verb(kind)} {_lesson(session)}. Tap to review.'
 
 
-def change_approved(session, kind):
-    return f'Your request to {_verb(kind)} {_lesson(session)} was approved.'
+def change_approved(session, kind, with_note=False):
+    approved = f'Your request to {_verb(kind)} {_lesson(session)} was approved'
+    # The note itself can be any length; the request's page shows it.
+    return f'{approved}, with a note from admin. Tap to read it.' if with_note else f'{approved}.'
 
 
 def change_rejected(session, kind):

@@ -245,10 +245,11 @@ def _lock_pending(change):
 
 
 @transaction.atomic
-def approve_change(change, reviewer):
+def approve_change(change, reviewer, note=''):
     """Applies the proposal as the tutor's new live set, in one
     transaction with the status change. Re-validated now: a subject may
-    have been deactivated since the tutor asked."""
+    have been deactivated since the tutor asked. `note` is an optional
+    message to the tutor, shown on My Profile."""
     change = _lock_pending(change)
     if not can_review(reviewer, change.tutor):
         raise PermissionDenied('You do not have permission to review this request.')
@@ -259,8 +260,14 @@ def approve_change(change, reviewer):
     change.status = ChangeStatus.APPROVED
     change.reviewed_by = reviewer
     change.reviewed_at = timezone.now()
-    change.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
-    notify([change.tutor.user], f'Your {_kind_label(change.kind)} change was approved.', TUTOR_PROFILE_LINK)
+    change.approval_note = (note or '').strip()
+    change.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'approval_note'])
+    message = f'Your {_kind_label(change.kind)} change was approved'
+    if change.approval_note:
+        message += ', with a note from admin. See My Profile to read it.'
+    else:
+        message += '.'
+    notify([change.tutor.user], message, TUTOR_PROFILE_LINK)
     return change
 
 

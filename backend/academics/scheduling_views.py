@@ -555,7 +555,7 @@ class SessionChangeRequestDetailView(APIView):
 
 
 class SessionChangeRequestApproveView(APIView):
-    """POST /session-change-requests/{id}/approve/ {allow_clash?} - staff.
+    """POST /session-change-requests/{id}/approve/ {allow_clash?, note?} - staff.
     A move that now clashes is a 409 unless allow_clash."""
 
     permission_classes = [IsStaffLevel]
@@ -565,8 +565,9 @@ class SessionChangeRequestApproveView(APIView):
         change = get_change_request(request, pk)
         body = s.ApproveSerializer(data=request.data)
         body.is_valid(raise_exception=True)
+        d = body.validated_data
         _, error = run(
-            request, lambda: changes.approve_session_change(change, request.user, body.validated_data['allow_clash'])
+            request, lambda: changes.approve_session_change(change, request.user, d['allow_clash'], d['note'])
         )
         return error or change_response(request, pk)
 

@@ -528,6 +528,7 @@ A day may hold several blocks; blocks may touch but not overlap. 400 shapes:
   "reviewed_by_name": null,
   "reviewed_at": null,
   "reject_reason": "",
+  "approval_note": "",         // admin's optional note on approval
   "current": [ /* staff responses only: the tutor's live set now */ ]
 }
 ```
@@ -554,6 +555,12 @@ An Admin only sees requests from role=TUTOR accounts.
 
 Approve applies `proposed` as the tutor's new live set in one transaction,
 re-validated at that moment (400 if, say, a subject was deactivated since).
+Approve takes an optional `{ "note": "..." }`, stored (trimmed) as
+`approval_note`. With a note the notification reads "Your working hours
+change was approved, with a note from admin. See My Profile to read it.";
+without one, "Your working hours change was approved." My Profile shows an
+"approved" banner with the note only while that approval is the tutor's
+latest request of that kind.
 Reject needs `{ "reason": "..." }` (400 if blank) and changes nothing live.
 Either notifies the tutor. A request that isn't pending: 400
 `{ "detail": ["This request is already approved."] }`. A rejection's
@@ -872,7 +879,8 @@ the check after a 400ms pause.
   "new_date": "2026-11-24", "new_start_time": "10:00", "new_end_time": "11:00",
   "reason": "...", "status": "PENDING",      // PENDING | APPROVED | REJECTED | CANCELLED
   "requested_by_name": "...", "created_at": "...",
-  "reviewed_by_name": null, "reviewed_at": null, "reject_reason": "" }
+  "reviewed_by_name": null, "reviewed_at": null, "reject_reason": "",
+  "approval_note": "" }                       // admin's optional note on approval
 ```
 
 - `POST /sessions/{id}/change-requests/` (the session's tutor):
@@ -888,8 +896,12 @@ the check after a 400ms pause.
   are left out.
 - `GET /session-change-requests/{id}/` - one row in the same shape, with
   the full `reject_reason`. Staff any; a tutor their own (404 otherwise).
-- `POST /session-change-requests/{id}/approve/` `{allow_clash?}` (staff):
-  applies it exactly like a direct move or cancel, clash-checked again.
+- `POST /session-change-requests/{id}/approve/` `{allow_clash?, note?}`
+  (staff): applies it exactly like a direct move or cancel, clash-checked
+  again. A `note` is stored (trimmed) as `approval_note` and added to the
+  session's history entry ("... Admin note: ..."). With a note the tutor's
+  notification reads "... was approved, with a note from admin. Tap to read
+  it." Omit it (or send it blank) for a plain approval.
 - `POST /session-change-requests/{id}/reject/` `{reason}` (staff).
 - `POST /session-change-requests/{id}/withdraw/` (the tutor, pending only).
 
@@ -909,7 +921,8 @@ removed that never-logged session.
 
 UI: `/timetable/requests/:id` (`SessionChangeRequestDetailPage`, staff and
 tutor) shows status (Pending, Approved, Rejected, Withdrawn), what was
-asked, both reasons, **Open session**, Approve / Reject for staff and
+asked, both reasons, **Open session**, Approve (with an optional note, shown to the tutor as **Note from
+admin**) / Reject for staff and
 Withdraw for the tutor while pending. Dashboards: tutor **My requests**
 (`?since=` 14 days ago), admin **Requests waiting** (`?status=PENDING`,
 hidden when empty).

@@ -16,6 +16,7 @@ from . import services
 from .models import ChangeStatus, Role, TutorChangeRequest, TutorProfile
 from .permissions import IsStaffLevel
 from .serializers import (
+    ChangeApproveSerializer,
     ChangeRequestSerializer,
     ChangeRequestSubmitSerializer,
     RejectSerializer,
@@ -200,15 +201,18 @@ def _reviewable(request, pk):
 
 
 class ChangeRequestApproveView(APIView):
-    """POST /change-requests/{id}/approve/ - applies the proposal."""
+    """POST /change-requests/{id}/approve/ body {note?} - applies the
+    proposal."""
 
     permission_classes = [IsStaffLevel]
 
-    @extend_schema(request=None, responses=StaffChangeRequestSerializer)
+    @extend_schema(request=ChangeApproveSerializer, responses=StaffChangeRequestSerializer)
     def post(self, request, pk):
         change = _reviewable(request, pk)
+        body = ChangeApproveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         with as_api_errors():
-            change = services.approve_change(change, request.user)
+            change = services.approve_change(change, request.user, body.validated_data['note'])
         return Response(StaffChangeRequestSerializer(change).data)
 
 

@@ -49,9 +49,21 @@ describe('ChangeRequestReview', () => {
     const onReviewed = renderReview()
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mockApprove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve change' }))
+    expect(screen.getByRole('button', { name: 'Approving…' })).toBeDisabled()
 
     await waitFor(() => expect(onReviewed).toHaveBeenCalledWith(expect.objectContaining({ status: 'APPROVED' })))
-    expect(mockApprove).toHaveBeenCalledWith(7)
+    expect(mockApprove).toHaveBeenCalledWith(7, '')
+  })
+
+  it('sends the note with the approval', async () => {
+    mockApprove.mockResolvedValue({ ...request, status: 'APPROVED' })
+    renderReview()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    fireEvent.change(screen.getByLabelText('Add a note for the tutor (optional)'), { target: { value: 'Welcome to Physics' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Approve change' }))
+    await waitFor(() => expect(mockApprove).toHaveBeenCalledWith(7, 'Welcome to Physics'))
   })
 
   it('needs a reason before rejecting, then sends it', async () => {
@@ -74,6 +86,7 @@ describe('ChangeRequestReview', () => {
     const onReviewed = renderReview()
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve change' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unknown or inactive subject id: 2.')
     expect(onReviewed).not.toHaveBeenCalled()

@@ -51,6 +51,21 @@ describe('MyRequestsCard', () => {
     expect(within(rows[2]).getByText('Approved')).toBeInTheDocument()
   })
 
+  it('shows the first line of admin’s note on an approval, only when there is one', async () => {
+    mockList.mockResolvedValue([
+      { ...base, id: 5, kind: 'MOVE', status: 'APPROVED', approval_note: 'Fine this once.\nMore notice next time.' },
+      { ...base, id: 4, kind: 'MOVE', status: 'APPROVED', approval_note: '' },
+      // A note never shows on a request that was not approved.
+      { ...base, id: 3, kind: 'CANCEL', status: 'PENDING', approval_note: 'stray' },
+    ])
+    renderCard()
+    const rows = await screen.findAllByRole('link')
+    expect(within(rows[0]).getByText('Fine this once.')).toBeInTheDocument()
+    expect(rows[0]).not.toHaveTextContent('More notice')
+    expect(rows[1].querySelectorAll('.session-row__sub')).toHaveLength(1)
+    expect(rows[2]).not.toHaveTextContent('stray')
+  })
+
   it('says when there is nothing recent', async () => {
     mockList.mockResolvedValue([])
     renderCard()

@@ -289,6 +289,27 @@ class ApproveChangeTests(TutorFixtureMixin, TestCase):
         note = Notification.objects.get()
         self.assertEqual((note.recipient, note.message, note.link), (self.tutor_user, 'Your subjects change was approved.', '/me'))
 
+    def test_approval_note_is_stored_stripped_and_the_tutor_is_told_there_is_one(self):
+        change = services.submit_change(self.tutor, ChangeKind.WORKING_HOURS, [block(0, '14:00', '17:00')])
+        Notification.objects.all().delete()
+        services.approve_change(change, self.admin, '  Please give more notice.  ')
+        change.refresh_from_db()
+        self.assertEqual((change.status, change.approval_note), (ChangeStatus.APPROVED, 'Please give more notice.'))
+        note = Notification.objects.get()
+        self.assertEqual(
+            note.message,
+            'Your working hours change was approved, with a note from admin. See My Profile to read it.',
+        )
+        self.assertEqual(note.link, '/me')
+
+    def test_a_blank_note_is_no_note(self):
+        change = services.submit_change(self.tutor, ChangeKind.SUBJECTS, [self.physics.id])
+        Notification.objects.all().delete()
+        services.approve_change(change, self.admin, '   ')
+        change.refresh_from_db()
+        self.assertEqual(change.approval_note, '')
+        self.assertEqual(Notification.objects.get().message, 'Your subjects change was approved.')
+
     def test_only_pending_requests_can_be_approved(self):
         change = services.submit_change(self.tutor, ChangeKind.SUBJECTS, [self.physics.id])
         services.cancel_change(change, self.tutor)

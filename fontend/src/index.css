@@ -5990,6 +5990,15 @@ fieldset.teaching-form__fields {
   color: var(--danger);
 }
 
+.request-banner--approved {
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+}
+
+.request-banner--approved > svg {
+  color: var(--success);
+}
+
 .request-banner__content {
   display: flex;
   flex-direction: column;
@@ -6011,8 +6020,15 @@ fieldset.teaching-form__fields {
   color: var(--text-secondary);
 }
 
-.request-banner--rejected .request-banner__body {
+.request-banner--rejected .request-banner__body,
+.request-banner--approved .request-banner__body {
   color: var(--text-primary);
+}
+
+/* A note keeps the line breaks it was typed with. */
+.request-banner__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* -- Current vs proposed (ChangeRequestDiff) -- */
@@ -6111,6 +6127,7 @@ fieldset.teaching-form__fields {
   color: var(--text-secondary);
 }
 
+.change-review__approve,
 .change-review__reject {
   display: flex;
   flex-direction: column;
@@ -6226,7 +6243,13 @@ fieldset.teaching-form__fields {
   overflow-wrap: anywhere;
 }
 
-/* Reasons keep the line breaks they were typed with. */
+.request-detail__block .request-detail__label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Reasons and notes keep the line breaks they were typed with. */
 .request-detail__text {
   white-space: pre-wrap;
 }

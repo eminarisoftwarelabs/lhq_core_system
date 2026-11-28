@@ -188,6 +188,7 @@ def change_request_dict(change):
         'reviewed_by_name': _name(change.reviewed_by),
         'reviewed_at': change.reviewed_at,
         'reject_reason': change.reject_reason,
+        'approval_note': change.approval_note,
     }
 
 
@@ -400,6 +401,7 @@ class ChangeRequestCreateSerializer(serializers.Serializer):
 
 class ApproveSerializer(serializers.Serializer):
     allow_clash = serializers.BooleanField(required=False, default=False)
+    note = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class RejectSerializer(serializers.Serializer):

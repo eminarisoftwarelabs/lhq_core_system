@@ -62,7 +62,9 @@ export const changeRequestsApi = {
     apiFetch('/tutors/me/change-requests/', { method: 'POST', body: { kind, proposed, note } }),
   cancel: (id) => apiFetch(`/tutors/me/change-requests/${id}/cancel/`, { method: 'POST' }),
   list: (params = {}) => apiFetch(`/change-requests/${toQuery(params)}`),
-  approve: (id) => apiFetch(`/change-requests/${id}/approve/`, { method: 'POST' }),
+  // `note` is optional and left out when empty.
+  approve: (id, note = '') =>
+    apiFetch(`/change-requests/${id}/approve/`, { method: 'POST', ...(note.trim() && { body: { note: note.trim() } }) }),
   reject: (id, reason) => apiFetch(`/change-requests/${id}/reject/`, { method: 'POST', body: { reason } }),
 }
 
@@ -151,8 +153,11 @@ export const sessionsApi = {
 export const sessionChangeRequestsApi = {
   list: (params = {}) => apiFetch(`/session-change-requests/${toQuery(params)}`),
   get: (id) => apiFetch(`/session-change-requests/${id}/`),
-  approve: (id, allowClash = false) =>
-    apiFetch(`/session-change-requests/${id}/approve/`, { method: 'POST', body: { allow_clash: allowClash } }),
+  approve: (id, allowClash = false, note = '') =>
+    apiFetch(`/session-change-requests/${id}/approve/`, {
+      method: 'POST',
+      body: { allow_clash: allowClash, ...(note.trim() && { note: note.trim() }) },
+    }),
   reject: (id, reason) => apiFetch(`/session-change-requests/${id}/reject/`, { method: 'POST', body: { reason } }),
   withdraw: (id) => apiFetch(`/session-change-requests/${id}/withdraw/`, { method: 'POST' }),
 }

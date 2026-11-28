@@ -453,6 +453,18 @@ class ChangeRequestDetailApiTests(ApiBase):
                 self.assertEqual(data['student']['name'], 'Takondwa Banda')
                 self.assertEqual(data['tutor']['name'], 'Mr Banda')
 
+    def test_approve_note_is_returned_in_detail_and_list(self):
+        with at(WEDNESDAY):
+            change_id = self.ask(self.sessions[0])
+            self.decide(change_id, 'approve', note='Next time ask earlier.')
+            self.as_(self.tutor.user)
+            detail = self.client.get(f'/api/session-change-requests/{change_id}/').data
+            self.assertEqual(detail['approval_note'], 'Next time ask earlier.')
+            rows = self.client.get('/api/session-change-requests/').data
+            self.assertEqual(rows[0]['approval_note'], 'Next time ask earlier.')
+            events = self.client.get(f'/api/sessions/{self.sessions[0].pk}/').data['events']
+            self.assertIn('Admin note: Next time ask earlier.', events[0]['note'])
+
     def test_another_tutor_and_a_missing_request_are_404(self):
         with at(WEDNESDAY):
             change_id = self.ask(self.sessions[0])

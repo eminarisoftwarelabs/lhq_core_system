@@ -61,6 +61,7 @@ describe('tutors and subjects: readable in every theme', () => {
     ['added diff row', { tag: 'li', classes: ['change-diff__item', 'change-diff__item--added'] }],
     ['removed diff row', { tag: 'li', classes: ['change-diff__item', 'change-diff__item--removed'] }],
     ['rejected banner', { tag: 'div', classes: ['request-banner', 'request-banner--rejected'] }],
+    ['approved banner', { tag: 'div', classes: ['request-banner', 'request-banner--approved'] }],
     ['pending banner', { tag: 'div', classes: ['request-banner', 'request-banner--pending'] }],
     ['notification item', { tag: 'button', classes: ['notification-bell__item'] }],
     ['unread notification item', { tag: 'button', classes: ['notification-bell__item', 'notification-bell__item--unread'] }],

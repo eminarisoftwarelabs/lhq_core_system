@@ -26,6 +26,12 @@ function Answer({ request }) {
         {when && ` on ${when}`}.
       </p>
       {request.status === 'REJECTED' && <p className="request-detail__text">{request.reject_reason}</p>}
+      {request.status === 'APPROVED' && request.approval_note && (
+        <>
+          <p className="request-detail__label">Note from admin</p>
+          <p className="request-detail__text">{request.approval_note}</p>
+        </>
+      )}
     </>
   )
 }

@@ -128,6 +128,15 @@ describe('openRequestFor', () => {
     expect(openRequestFor([req(6, 'SUBJECTS', 'APPROVED'), req(5, 'SUBJECTS', 'REJECTED')], 'SUBJECTS')).toBeNull()
   })
 
+  it('shows an approval only for its note, while it is the latest request', () => {
+    const noted = { ...req(6, 'SUBJECTS', 'APPROVED'), approval_note: 'Good' }
+    expect(openRequestFor([noted], 'SUBJECTS').id).toBe(6)
+    // Another kind's request does not hide it.
+    expect(openRequestFor([req(8, 'WORKING_HOURS', 'PENDING'), noted], 'SUBJECTS').id).toBe(6)
+    expect(openRequestFor([req(7, 'SUBJECTS', 'CANCELLED'), noted], 'SUBJECTS')).toBeNull()
+    expect(openRequestFor([{ ...noted, approval_note: '' }], 'SUBJECTS')).toBeNull()
+  })
+
   it('skips cancelled requests to find what came before', () => {
     expect(openRequestFor([req(7, 'SUBJECTS', 'CANCELLED'), req(5, 'SUBJECTS', 'REJECTED')], 'SUBJECTS').id).toBe(5)
     expect(openRequestFor([], 'SUBJECTS')).toBeNull()

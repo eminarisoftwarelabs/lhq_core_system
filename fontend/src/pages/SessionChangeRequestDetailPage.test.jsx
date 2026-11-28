@@ -105,6 +105,19 @@ describe('SessionChangeRequestDetailPage', () => {
     }
   })
 
+  it('shows admin’s note on an approved request, and nothing when there is none', async () => {
+    mockGet.mockResolvedValue({ ...rejected, status: 'APPROVED', reject_reason: '', approval_note: 'Please give 48 hours’ notice.' })
+    const first = renderPage()
+    expect(await screen.findByText('Note from admin')).toBeInTheDocument()
+    expect(screen.getByText('Please give 48 hours’ notice.')).toBeInTheDocument()
+    first.unmount()
+
+    mockGet.mockResolvedValue({ ...rejected, status: 'APPROVED', reject_reason: '', approval_note: '' })
+    renderPage()
+    expect(await screen.findByText(/by Wanangwa/)).toBeInTheDocument()
+    expect(screen.queryByText('Note from admin')).not.toBeInTheDocument()
+  })
+
   it('gives the tutor Withdraw while pending, and nothing else', async () => {
     mockWithdraw.mockResolvedValue({ ...request, status: 'CANCELLED' })
     renderPage()
@@ -122,8 +135,9 @@ describe('SessionChangeRequestDetailPage', () => {
     renderPage()
     expect(screen.queryByRole('button', { name: 'Withdraw request' })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve request' }))
     await waitFor(() => expect(screen.getByRole('status', { name: 'Request status' })).toHaveTextContent('Approved'))
-    expect(mockApprove).toHaveBeenCalledWith(5, false)
+    expect(mockApprove).toHaveBeenCalledWith(5, false, '')
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'All requests' })).toHaveAttribute('href', '/timetable/requests')
   })

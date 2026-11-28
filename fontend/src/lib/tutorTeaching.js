@@ -102,14 +102,18 @@ export function sameHours(a, b) {
 }
 
 /**
- * What a tutor's own profile should show for one kind of change: the
- * newest request that isn't cancelled, if it is PENDING (awaiting review)
- * or REJECTED (show the reason until they try again). An APPROVED request
- * is already live, so there is nothing extra to show.
+ * What a tutor's own profile should show for one kind of change, or null.
+ * The newest request that isn't cancelled, if it is PENDING (awaiting
+ * review) or REJECTED (show the reason until they try again). An APPROVED
+ * request is already live, so it shows only to pass on admin's note, and
+ * only while it is the tutor's latest request of that kind (cancelled
+ * ones included).
  */
 export function openRequestFor(requests, kind) {
-  const latest = (requests ?? []).find((r) => r.kind === kind && r.status !== 'CANCELLED')
-  if (!latest || latest.status === 'APPROVED') return null
+  const ofKind = (requests ?? []).filter((r) => r.kind === kind)
+  const latest = ofKind.find((r) => r.status !== 'CANCELLED')
+  if (!latest) return null
+  if (latest.status === 'APPROVED') return latest === ofKind[0] && latest.approval_note ? latest : null
   return latest
 }
 

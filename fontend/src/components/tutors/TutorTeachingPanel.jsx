@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Clock, Hourglass, Pencil, XCircle } from 'lucide-react'
+import { AlertTriangle, BookOpen, CheckCircle2, Clock, Hourglass, Pencil, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { academicsApi, changeRequestsApi, tutorsApi } from '../../lib/api'
 import { ApiError } from '../../lib/apiClient'
@@ -66,6 +66,17 @@ function HoursSummary({ hours }) {
 }
 
 function OwnRequestStatus({ request, onCancel, cancelling }) {
+  if (request.status === 'APPROVED') {
+    return (
+      <div className="request-banner request-banner--approved" role="status">
+        <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+        <div>
+          <p className="request-banner__title">Your last change was approved</p>
+          <p className="request-banner__body">Note from admin: {request.approval_note}</p>
+        </div>
+      </div>
+    )
+  }
   if (request.status === 'REJECTED') {
     return (
       <div className="request-banner request-banner--rejected" role="status">

@@ -134,9 +134,10 @@ describe('TutorTeachingPanel, staff (direct)', () => {
     expect(await screen.findByText('Tam Tutor asked to change this')).toBeInTheDocument()
     api.getSubjects.mockResolvedValue([physics])
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve change' }))
 
     await waitFor(() => expect(screen.queryByText('Tam Tutor asked to change this')).not.toBeInTheDocument())
-    expect(api.approve).toHaveBeenCalledWith(9)
+    expect(api.approve).toHaveBeenCalledWith(9, '')
   })
 })
 
@@ -235,5 +236,35 @@ describe('TutorTeachingPanel, read only', () => {
     api.getSubjects.mockRejectedValue(new Error('down'))
     renderPanel('readonly')
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load subjects and working hours.')
+  })
+})
+
+describe('TutorTeachingPanel, approved with a note', () => {
+  const req = (id, status, approval_note = '') => ({
+    id,
+    kind: 'SUBJECTS',
+    status,
+    approval_note,
+    reject_reason: '',
+    proposed: [physics],
+  })
+
+  it('shows the banner when the latest request was approved with a note', async () => {
+    api.listMine.mockResolvedValue([req(3, 'APPROVED', 'Welcome to Physics.'), req(2, 'REJECTED')])
+    renderPanel('request')
+    const banner = (await screen.findByText('Your last change was approved')).closest('.request-banner')
+    expect(banner).toHaveClass('request-banner--approved')
+    expect(banner).toHaveTextContent('Note from admin: Welcome to Physics.')
+  })
+
+  it.each([
+    ['approved without a note', [req(3, 'APPROVED')]],
+    ['a newer pending request', [req(4, 'PENDING'), req(3, 'APPROVED', 'Old note')]],
+    ['a newer request, since cancelled', [req(4, 'CANCELLED'), req(3, 'APPROVED', 'Old note')]],
+  ])('does not show it for %s', async (_name, requests) => {
+    api.listMine.mockResolvedValue(requests)
+    renderPanel('request')
+    await screen.findByText('Mathematics')
+    expect(screen.queryByText('Your last change was approved')).not.toBeInTheDocument()
   })
 })

@@ -67,9 +67,10 @@ describe('SessionChangeRequestsPage', () => {
     renderPage()
     const move = await screen.findByRole('article', { name: /move/ })
     fireEvent.click(within(move).getByRole('button', { name: 'Approve' }))
+    fireEvent.click(within(move).getByRole('button', { name: 'Approve request' }))
     expect(within(move).getByRole('button', { name: 'Approving…' })).toBeDisabled()
     await waitFor(() => expect(screen.queryByRole('article', { name: /move/ })).not.toBeInTheDocument())
-    expect(mockApprove).toHaveBeenCalledWith(1, false)
+    expect(mockApprove).toHaveBeenCalledWith(1, false, '')
   })
 
   it('flags a clash at approval, and Book anyway approves it', async () => {
@@ -77,10 +78,11 @@ describe('SessionChangeRequestsPage', () => {
     renderPage()
     const move = await screen.findByRole('article', { name: /move/ })
     fireEvent.click(within(move).getByRole('button', { name: 'Approve' }))
+    fireEvent.click(within(move).getByRole('button', { name: 'Approve request' }))
     const notice = await within(move).findByRole('alert')
     expect(notice).toHaveTextContent('Mr Banda already teaches IGCSE Physics')
     fireEvent.click(within(notice).getByRole('button', { name: 'Book anyway' }))
-    await waitFor(() => expect(mockApprove).toHaveBeenLastCalledWith(1, true))
+    await waitFor(() => expect(mockApprove).toHaveBeenLastCalledWith(1, true, ''))
   })
 
   it('rejects with a reason', async () => {

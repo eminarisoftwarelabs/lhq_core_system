@@ -728,6 +728,39 @@ class ChangeTests(TestCase):
         self.assertEqual(note.link, f'/timetable/requests/{change.pk}')
         self.assertRegex(note.message, r"^Your request to move .+ on Mon 23 Nov was not approved\. Tap to see why\.$")
 
+    def test_approving_with_a_note_stores_it_logs_it_and_says_so(self):
+        with at(WEDNESDAY):
+            change = self.request_move()
+            changes.approve_session_change(change, self.admin, note='  Give 48 hours notice.  ')
+        change.refresh_from_db()
+        self.assertEqual(change.approval_note, 'Give 48 hours notice.')
+        self.assertEqual(
+            self.session.events.get().note,
+            'Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 10:00 to 11:00. Exam at school. '
+            'Admin note: Give 48 hours notice.',
+        )
+        sent = Notification.objects.filter(recipient=self.tutor.user).get()
+        self.assertRegex(
+            sent.message,
+            r"^Your request to move .+ on Mon 23 Nov was approved, with a note from admin\. Tap to read it\.$",
+        )
+        self.assertEqual(sent.link, f'/timetable/requests/{change.pk}')
+
+    def test_approving_a_cancel_with_a_note_logs_it(self):
+        with at(WEDNESDAY):
+            change = changes.request_session_change(self.session, self.tutor.user, 'CANCEL', 'Family event.')
+            changes.approve_session_change(change, self.admin, note='OK this once')
+        self.assertEqual(self.session.events.get().note, 'Family event. Admin note: OK this once')
+
+    def test_approving_without_a_note_is_as_before(self):
+        with at(WEDNESDAY):
+            change = changes.request_session_change(self.session, self.tutor.user, 'CANCEL', 'Family event')
+            changes.approve_session_change(change, self.admin, note='  ')
+        change.refresh_from_db()
+        self.assertEqual(change.approval_note, '')
+        self.assertEqual(self.session.events.get().note, 'Family event')
+        self.assertTrue(Notification.objects.filter(recipient=self.tutor.user).get().message.endswith('was approved.'))
+
     def test_direct_move_and_cancel_link_to_the_session(self):
         with at(WEDNESDAY):
             changes.move_session(self.session, self.admin, date(2026, 11, 24), '10:00', '11:00', 'Room')
@@ -1065,6 +1098,7 @@ class MessageLengthTests(TestCase):
             messages.change_requested(t, sessions[0], 'MOVE'),
             messages.change_requested(t, sessions[0], 'CANCEL'),
             messages.change_approved(sessions[0], 'CANCEL'),
+            messages.change_approved(sessions[0], 'CANCEL', with_note=True),
             messages.change_rejected(sessions[0], 'CANCEL'),
             messages.change_rejected(sessions[0], 'MOVE'),
             messages.session_moved(messages.when_range(sessions[0]), sessions[1]),

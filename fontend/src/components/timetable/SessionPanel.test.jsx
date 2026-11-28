@@ -296,6 +296,28 @@ describe('SessionPanel: changes', () => {
     expect(mockMove).toHaveBeenCalledTimes(1)
   })
 
+  it('shows admin’s approval note in the history', async () => {
+    mockGet.mockResolvedValue(
+      makeSessionDetail({
+        date: '2026-11-24',
+        events: [
+          {
+            id: 1,
+            action: 'MOVE',
+            actor_name: 'Admin',
+            from_status: 'SCHEDULED',
+            to_status: 'SCHEDULED',
+            note: 'Moved from Mon 23 Nov 16:00 to 17:00 to Tue 24 Nov 16:00 to 17:00. Exam. Admin note: More notice please.',
+            created_at: '2026-11-18T10:00:00+02:00',
+          },
+        ],
+      }),
+    )
+    renderPanel()
+    const history = await screen.findByRole('region', { name: 'History' })
+    expect(within(history).getByText(/Admin note: More notice please\./)).toBeInTheDocument()
+  })
+
   it('shows a tutor why a request was not approved', async () => {
     mockGet.mockResolvedValue(
       makeSessionDetail({ date: '2026-11-23', latest_request: { id: 3, kind: 'CANCEL', status: 'REJECTED', reject_reason: 'Exams week' } }),

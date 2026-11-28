@@ -282,6 +282,10 @@ def resolve_value(kind, value):
     return subjects_for_ids(value) if kind == ChangeKind.SUBJECTS else value
 
 
+class ChangeApproveSerializer(serializers.Serializer):
+    note = serializers.CharField(required=False, allow_blank=True, default='')
+
+
 class ChangeRequestSerializer(serializers.ModelSerializer):
     """`proposed` comes resolved (subjects as objects, not ids). Staff
     review responses also carry `current` - the tutor's live set now - so
@@ -308,6 +312,7 @@ class ChangeRequestSerializer(serializers.ModelSerializer):
             'reviewed_by_name',
             'reviewed_at',
             'reject_reason',
+            'approval_note',
         ]
         read_only_fields = fields
 

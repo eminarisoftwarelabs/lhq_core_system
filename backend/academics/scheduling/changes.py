@@ -66,6 +66,14 @@ def parse_new_time(new_date, new_start, new_end):
     return new_date, start, end
 
 
+def _with_admin_note(text, admin_note):
+    """`text` (a history note) with the note admin added on approval."""
+    if not admin_note:
+        return text
+    stop = '' if text.endswith(('.', '!', '?')) else '.'
+    return f'{text}{stop} Admin note: {admin_note}'
+
+
 def _tutor_user(session):
     return session.student_subject.tutor.user
 
@@ -116,9 +124,12 @@ def _require_scheduled(session, verb):
 
 
 @transaction.atomic
-def move_session(session, actor, new_date, new_start, new_end, reason, allow_clash=False, keep_request=None, tell_tutor=True):
+def move_session(
+    session, actor, new_date, new_start, new_end, reason, allow_clash=False, keep_request=None, tell_tutor=True, admin_note=''
+):
     """Moves the session to the new time, in place. Returns (session,
-    warnings overridden)."""
+    warnings overridden). `admin_note` (an approval's note) is added to
+    the history entry."""
     require_staff(actor)
     session = _lock(session)
     _require_scheduled(session, 'moved')
@@ -138,7 +149,7 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
         actor=actor,
         from_status=SessionStatus.SCHEDULED,
         to_status=SessionStatus.SCHEDULED,
-        note=f'Moved from {was} to {messages.when_range(session)}. {reason}',
+        note=_with_admin_note(f'Moved from {was} to {messages.when_range(session)}. {reason}', admin_note),
     )
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
@@ -150,7 +161,7 @@ def move_session(session, actor, new_date, new_start, new_end, reason, allow_cla
 
 
 @transaction.atomic
-def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True):
+def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True, admin_note=''):
     require_staff(actor)
     session = _lock(session)
     _require_scheduled(session, 'cancelled')
@@ -163,7 +174,7 @@ def cancel_session(session, actor, reason, keep_request=None, tell_tutor=True):
         actor=actor,
         from_status=SessionStatus.SCHEDULED,
         to_status=SessionStatus.CANCELLED,
-        note=reason,
+        note=_with_admin_note(reason, admin_note),
     )
     cancel_pending_requests(session, keep=keep_request)
     if tell_tutor and _tutor_user(session).pk != actor.pk:
@@ -270,19 +281,22 @@ def _lock_pending(change):
     return locked
 
 
-def _reviewed(change, actor, status, reject_reason=''):
+def _reviewed(change, actor, status, reject_reason='', approval_note=''):
     change.status = status
     change.reviewed_by = actor
     change.reviewed_at = timezone.now()
     change.reject_reason = reject_reason
-    change.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'reject_reason'])
+    change.approval_note = approval_note
+    change.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'reject_reason', 'approval_note'])
 
 
 @transaction.atomic
-def approve_session_change(change, actor, allow_clash=False):
+def approve_session_change(change, actor, allow_clash=False, note=''):
     """Applies the request. A move is clash-checked again now (the
-    timetable may have changed since the tutor asked)."""
+    timetable may have changed since the tutor asked). `note` is an
+    optional message to the tutor."""
     require_staff(actor)
+    note = (note or '').strip()
     change = _lock_pending(change)
     session = change.session
     if session.status != SessionStatus.SCHEDULED:
@@ -298,11 +312,13 @@ def approve_session_change(change, actor, allow_clash=False):
             allow_clash=allow_clash,
             keep_request=change,
             tell_tutor=False,
+            admin_note=note,
         )
     else:
-        cancel_session(session, actor, change.reason, keep_request=change, tell_tutor=False)
-    _reviewed(change, actor, SessionChangeStatus.APPROVED)
-    notify([_tutor_user(session)], messages.change_approved(session, change.kind), messages.request_link(change))
+        cancel_session(session, actor, change.reason, keep_request=change, tell_tutor=False, admin_note=note)
+    _reviewed(change, actor, SessionChangeStatus.APPROVED, approval_note=note)
+    message = messages.change_approved(session, change.kind, with_note=bool(note))
+    notify([_tutor_user(session)], message, messages.request_link(change))
     return change
 
 
