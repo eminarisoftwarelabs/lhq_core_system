@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { changeRequestsApi } from '../../lib/api'
 import { ApiError } from '../../lib/apiClient'
 import { useToast } from '../toast/useToast'
+import { ApproveForm } from '../ui/ApproveForm'
 import { ChangeRequestDiff } from './ChangeRequestDiff'
 
 function errorText(err, fallback) {
@@ -15,13 +16,15 @@ function errorText(err, fallback) {
 
 /**
  * A pending change request as staff see it: current vs proposed, the
- * tutor's note, and Approve / Reject (with a reason). Calls
- * onReviewed(updatedRequest) once the server has accepted the decision.
+ * tutor's note, and Approve (with an optional note back) / Reject (with a
+ * reason). Calls onReviewed(updatedRequest) once the server has accepted
+ * the decision.
  */
 export function ChangeRequestReview({ request, onReviewed }) {
   const idBase = useId()
   const { showToast } = useToast()
-  const [rejecting, setRejecting] = useState(false)
+  const [step, setStep] = useState(null) // 'approve' | 'reject' | null
+  const [approvalNote, setApprovalNote] = useState('')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -31,7 +34,9 @@ export function ChangeRequestReview({ request, onReviewed }) {
     setError(null)
     try {
       const updated =
-        action === 'approve' ? await changeRequestsApi.approve(request.id) : await changeRequestsApi.reject(request.id, reason)
+        action === 'approve'
+          ? await changeRequestsApi.approve(request.id, approvalNote)
+          : await changeRequestsApi.reject(request.id, reason)
       showToast(action === 'approve' ? 'Change approved' : 'Change rejected')
       onReviewed(updated)
     } catch (err) {
@@ -57,7 +62,16 @@ export function ChangeRequestReview({ request, onReviewed }) {
         </p>
       )}
 
-      {rejecting ? (
+      {step === 'approve' ? (
+        <ApproveForm
+          note={approvalNote}
+          onNote={setApprovalNote}
+          busy={busy}
+          submitLabel="Approve change"
+          onBack={() => setStep(null)}
+          onSubmit={() => decide('approve')}
+        />
+      ) : step === 'reject' ? (
         <form
           className="change-review__reject"
           onSubmit={(e) => {
@@ -76,7 +90,7 @@ export function ChangeRequestReview({ request, onReviewed }) {
             />
           </div>
           <div className="change-review__actions">
-            <button type="button" className="button button--secondary button--compact" onClick={() => setRejecting(false)}>
+            <button type="button" className="button button--secondary button--compact" onClick={() => setStep(null)}>
               Back
             </button>
             <button type="submit" className="button button--danger button--compact" disabled={busy || !reason.trim()}>
@@ -90,14 +104,14 @@ export function ChangeRequestReview({ request, onReviewed }) {
             type="button"
             className="button button--secondary button--compact"
             disabled={busy}
-            onClick={() => setRejecting(true)}
+            onClick={() => setStep('reject')}
           >
             <X size={14} strokeWidth={2} aria-hidden="true" />
             Reject
           </button>
-          <button type="button" className="button button--compact" disabled={busy} onClick={() => decide('approve')}>
+          <button type="button" className="button button--compact" disabled={busy} onClick={() => setStep('approve')}>
             <Check size={14} strokeWidth={2.25} aria-hidden="true" />
-            {busy ? 'Approving…' : 'Approve'}
+            Approve
           </button>
         </div>
       )}

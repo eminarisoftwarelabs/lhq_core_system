@@ -252,6 +252,16 @@ class StaffReviewEndpointTests(Fixture):
         self.assertEqual(services.current_working_hours(self.tutor), [block(5, '09:00', '12:00')])
         self.assertTrue(Notification.objects.filter(recipient=self.tutor_user, link='/me').exists())
 
+    def test_approve_with_a_note_returns_it_to_staff_and_the_tutor(self):
+        change = services.submit_change(self.tutor, ChangeKind.SUBJECTS, [self.physics.id])
+        client = self.as_(self.admin)
+        resp = client.post(f'/api/change-requests/{change.id}/approve/', {'note': 'Fine this term.'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data['approval_note'], 'Fine this term.')
+        self.assertEqual(client.get('/api/change-requests/?status=APPROVED').data[0]['approval_note'], 'Fine this term.')
+        mine = self.as_(self.tutor_user).get('/api/tutors/me/change-requests/')
+        self.assertEqual(mine.data[0]['approval_note'], 'Fine this term.')
+
     def test_reject_needs_a_reason_and_leaves_live_data(self):
         change = services.submit_change(self.tutor, ChangeKind.SUBJECTS, [self.physics.id])
         client = self.as_(self.admin)

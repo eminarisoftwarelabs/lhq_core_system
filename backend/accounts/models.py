@@ -192,6 +192,8 @@ class TutorChangeRequest(models.Model):
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
     reject_reason = models.TextField(blank=True)
+    # Optional message to the tutor when approving.
+    approval_note = models.TextField(blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']

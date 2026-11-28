@@ -134,9 +134,10 @@ describe('TutorTeachingPanel, staff (direct)', () => {
     expect(await screen.findByText('Tam Tutor asked to change this')).toBeInTheDocument()
     api.getSubjects.mockResolvedValue([physics])
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve change' }))
 
     await waitFor(() => expect(screen.queryByText('Tam Tutor asked to change this')).not.toBeInTheDocument())
-    expect(api.approve).toHaveBeenCalledWith(9)
+    expect(api.approve).toHaveBeenCalledWith(9, '')
   })
 })
 
@@ -159,6 +160,30 @@ describe('TutorTeachingPanel, tutor (request)', () => {
     // Live values are unchanged until approval.
     const summary = within(section('Subjects taught')).getAllByText(/Mathematics|Physics/)
     expect(summary.map((el) => el.textContent)).toContain('Mathematics')
+  })
+
+  it('locks the form while sending, so a double click sends one request (Feature 1 review fix)', async () => {
+    let finish
+    api.submit.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    api.listMine.mockResolvedValue([])
+    renderPanel('request')
+    await screen.findByText('Mathematics')
+
+    fireEvent.click(within(section('Subjects taught')).getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByLabelText('IGCSE Physics'))
+    const send = screen.getByRole('button', { name: 'Send for approval' })
+    // Two submits in the same tick, before React re-renders the button.
+    fireEvent.submit(send.closest('form'))
+    fireEvent.submit(send.closest('form'))
+
+    expect(api.submit).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    expect(screen.getByLabelText('IGCSE Physics')).toBeDisabled()
+    expect(screen.getByLabelText('Note for the admin (optional)')).toBeDisabled()
+
+    finish({ id: 3, kind: 'SUBJECTS', status: 'PENDING', proposed: [maths, physics] })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Saving…' })).not.toBeInTheDocument())
   })
 
   it('shows the pending proposal and cancels it', async () => {
@@ -211,5 +236,35 @@ describe('TutorTeachingPanel, read only', () => {
     api.getSubjects.mockRejectedValue(new Error('down'))
     renderPanel('readonly')
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load subjects and working hours.')
+  })
+})
+
+describe('TutorTeachingPanel, approved with a note', () => {
+  const req = (id, status, approval_note = '') => ({
+    id,
+    kind: 'SUBJECTS',
+    status,
+    approval_note,
+    reject_reason: '',
+    proposed: [physics],
+  })
+
+  it('shows the banner when the latest request was approved with a note', async () => {
+    api.listMine.mockResolvedValue([req(3, 'APPROVED', 'Welcome to Physics.'), req(2, 'REJECTED')])
+    renderPanel('request')
+    const banner = (await screen.findByText('Your last change was approved')).closest('.request-banner')
+    expect(banner).toHaveClass('request-banner--approved')
+    expect(banner).toHaveTextContent('Note from admin: Welcome to Physics.')
+  })
+
+  it.each([
+    ['approved without a note', [req(3, 'APPROVED')]],
+    ['a newer pending request', [req(4, 'PENDING'), req(3, 'APPROVED', 'Old note')]],
+    ['a newer request, since cancelled', [req(4, 'CANCELLED'), req(3, 'APPROVED', 'Old note')]],
+  ])('does not show it for %s', async (_name, requests) => {
+    api.listMine.mockResolvedValue(requests)
+    renderPanel('request')
+    await screen.findByText('Mathematics')
+    expect(screen.queryByText('Your last change was approved')).not.toBeInTheDocument()
   })
 })

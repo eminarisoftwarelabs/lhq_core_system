@@ -50,15 +50,15 @@ describe('parseWeekParam', () => {
 
 describe('formatWeekRange', () => {
   it('shortens a week inside one month', () => {
-    expect(formatWeekRange('2026-10-05')).toBe('5 – 9 Oct 2026')
+    expect(formatWeekRange('2026-10-05')).toBe('5 – 11 Oct 2026')
   })
 
   it('names both months when the week spans two', () => {
-    expect(formatWeekRange('2026-09-28')).toBe('28 Sept – 2 Oct 2026')
+    expect(formatWeekRange('2026-09-28')).toBe('28 Sept – 4 Oct 2026')
   })
 
   it('names both years when the week spans New Year', () => {
-    expect(formatWeekRange('2025-12-29')).toBe('29 Dec 2025 – 2 Jan 2026')
+    expect(formatWeekRange('2025-12-29')).toBe('29 Dec 2025 – 4 Jan 2026')
   })
 })
 
@@ -74,5 +74,23 @@ describe('relativeWeekLabel', () => {
   it('is not thrown off by a daylight-saving change inside the gap', () => {
     // 29 Mar 2026 is a DST switch in Europe; the week math must still land on whole weeks.
     expect(relativeWeekLabel('2026-03-30', d(2026, 3, 25))).toBe('Next week')
+  })
+})
+
+describe('single days', () => {
+  it('accepts only a real date', async () => {
+    const { parseDateParam } = await import('./weeks')
+    expect(parseDateParam('2026-12-01')).toBe('2026-12-01')
+    for (const bad of ['2026-02-30', 'soon', '', null]) expect(parseDateParam(bad)).toBeNull()
+  })
+
+  it('names a day in full, with Today, Tomorrow and Yesterday', async () => {
+    const { formatLongDate, relativeDayLabel } = await import('./weeks')
+    expect(formatLongDate('2026-12-01')).toBe('Tuesday 1 December 2026')
+    const today = new Date(2026, 10, 30, 23, 0)
+    expect(relativeDayLabel('2026-11-30', today)).toBe('Today')
+    expect(relativeDayLabel('2026-12-01', today)).toBe('Tomorrow')
+    expect(relativeDayLabel('2026-11-29', today)).toBe('Yesterday')
+    expect(relativeDayLabel('2026-12-05', today)).toBeNull()
   })
 })

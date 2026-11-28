@@ -86,6 +86,7 @@ describe('ChangeRequestsPage', () => {
 
     const card = await screen.findByRole('article', { name: 'Tam Tutor: Subjects' })
     fireEvent.click(within(card).getByRole('button', { name: 'Approve' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Approve change' }))
 
     await waitFor(() => expect(screen.queryByRole('article', { name: 'Tam Tutor: Subjects' })).not.toBeInTheDocument())
     expect(screen.getByRole('article', { name: 'Olu Other: Working hours' })).toBeInTheDocument()
