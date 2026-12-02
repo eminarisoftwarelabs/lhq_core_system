@@ -48,7 +48,7 @@ Run the relevant tests and the build before saying a task is done.
 ## Conventions
 
 - Roles: TUTOR, ADMIN, OWNER, SYS_ADMIN on a single `User` model. Permission classes live in `accounts/permissions.py`.
-- Django apps: accounts, academics, clients, enquiries, enrollments, billing, assessments, overview, core. New domain logic goes in the app it belongs to, with business rules in `services.py`, not views.
+- Django apps: accounts, academics, clients, enquiries, enrollments, billing, assessments, overview, onboarding (public topic checklist and tuition cards), core. New domain logic goes in the app it belongs to, with business rules in `services.py`, not views.
 - Money is in MWK. Balances and overdue flags are computed, not stored.
 - Frontend: plain `fetch` through `src/lib/apiClient.js`. No new state or UI libraries without asking.
 - Styling: all colors, spacing and radii come from tokens in `fontend/src/index.css` (`:root`, plus dark overrides). Never hardcode a color in a component. The `src/styles/*.test.js` files check contrast and responsiveness; keep them passing.

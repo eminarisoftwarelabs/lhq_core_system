@@ -33,4 +33,5 @@ urlpatterns = [
     path('api/', include('billing.urls')),
     path('api/', include('assessments.urls')),
     path('api/', include('overview.urls')),
+    path('api/', include('onboarding.urls')),
 ]

@@ -14,7 +14,8 @@ describe('Sidebar', () => {
 
     for (const label of [
       'Dashboard',
-      'Onboarding',
+      'Enquiries',
+      'Tuition cards',
       'Students',
       'Subjects',
       'Timetable',
@@ -26,6 +27,21 @@ describe('Sidebar', () => {
     }
   })
 
+  it('puts Enquiries and Tuition cards under an Onboarding heading', () => {
+    render(
+      <MemoryRouter>
+        <Sidebar isStaffLevel onClose={vi.fn()} />
+      </MemoryRouter>,
+    )
+    const heading = screen.getByText('Onboarding')
+    expect(heading).toHaveClass('nav-heading')
+    const items = [...heading.parentElement.children]
+    const at = items.indexOf(heading)
+    expect(items[at + 1]).toHaveTextContent('Enquiries')
+    expect(items[at + 2]).toHaveTextContent('Tuition cards')
+    expect(screen.getByRole('link', { name: 'Tuition cards' })).toHaveAttribute('href', '/tuition-cards')
+  })
+
   it('hides staff-only navigation items for non-staff users', () => {
     render(
       <MemoryRouter>
@@ -33,7 +49,9 @@ describe('Sidebar', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.queryByRole('link', { name: /onboarding/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /enquiries/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /tuition cards/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Onboarding')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /students/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^invoices$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^users$/i })).not.toBeInTheDocument()

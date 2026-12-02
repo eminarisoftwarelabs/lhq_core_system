@@ -1,0 +1,1954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#073763">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LHQ Quotes &amp; Invoices</title>
+<link rel="icon" href="arrow.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="topics.js"></script>
+<script src="card.js"></script>
+<style>
+:root{
+  --navy:#073763; --gold:#f4b223; --ink:#1d2433; --muted:#5f6b7d; --line:#dde2ea;
+  --bg:#eef1f5; --panel:#ffffff; --field:#f6f8fb; --danger:#b42318; --ok:#1f7a4d;
+  --wa:#1f9d55;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;
+  padding:10px 20px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--navy);color:#fff}
+.topbar img{height:30px;background:#fff;border-radius:6px;padding:3px 6px}
+.topbar h1{font-size:16px;font-weight:600;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .actions{display:flex;gap:8px}
+
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 13px;min-height:38px}
+button:hover{border-color:#b9c1cd}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #4d7fc0;outline-offset:1px}
+button.primary{background:var(--gold);border-color:var(--gold);color:#1a1a1a;font-weight:600}
+button.navy{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
+button.wa{background:var(--wa);border-color:var(--wa);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+button.ghost:hover{border-color:#fff}
+button.danger{color:var(--danger)}
+button.small{padding:5px 10px;font-size:13px;min-height:32px}
+button:disabled{opacity:.55;cursor:wait}
+
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:minmax(360px,470px) minmax(0,1fr);gap:20px;padding:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.editor{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.seg button{border:0;border-radius:0;padding:8px 18px;min-height:38px}
+.seg button.on{background:var(--navy);color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+label > span{display:block;margin-bottom:3px}
+input,textarea,select{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px}
+select{appearance:none;-webkit-appearance:none;padding-right:30px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235f6b7d' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center}
+textarea{resize:vertical;line-height:1.45}
+input:focus,textarea:focus,select:focus{background-color:#fff}
+.hint{font-size:12px;color:var(--muted);margin:4px 0 0}
+
+/* ---------- subject rows ---------- */
+.items{display:grid;gap:8px}
+.item-head,.item{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.75fr) minmax(0,.85fr) minmax(0,1.15fr) minmax(0,1.1fr) 34px;gap:6px;align-items:start}
+.item-head span{font-size:11px;font-weight:600;color:var(--muted);padding:0 2px}
+.item-head span.r{text-align:right}
+.item .f{min-width:0}
+.item .f > small{display:none;font-size:11px;color:var(--muted);margin-bottom:2px}
+.item .subj{display:grid;gap:6px}
+.item .amt{text-align:right;font-variant-numeric:tabular-nums;font-size:13px;padding-top:10px;white-space:nowrap}
+.item .rm{padding:0;min-height:38px;width:34px}
+[hidden]{display:none!important}
+.num-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.num-grid label{margin-bottom:0}
+.num-grid small{display:block;margin-top:4px;font-size:12px;color:var(--navy);font-weight:600}
+.num-grid small.warn{color:#9a5b00;font-weight:400}
+@media (max-width:420px){ .num-grid{grid-template-columns:1fr} }
+.fld{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+.fld > .lbl,.disc > .lbl{display:block;margin-bottom:3px;font-size:12px;color:var(--muted)}
+.seg.seg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:380px}
+.date-btn{width:100%;display:flex;align-items:center;gap:8px;text-align:left;background:var(--field);border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;min-height:42px;font-size:15px;font-weight:600;color:var(--navy);cursor:pointer}
+.date-btn svg{flex:none;color:var(--muted)}
+.date-btn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.date-btn.empty span{color:var(--muted);font-weight:400}
+.date-btn:hover{border-color:#b9c1cd;background:#fff}
+.date-btn[aria-expanded="true"]{border-color:var(--navy);background:#fff;box-shadow:0 0 0 3px rgba(7,55,99,.12)}
+.due-wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.due-wrap .date-btn{flex:1 1 170px;width:auto}
+.chips{display:flex;gap:6px}
+.chips button{border-radius:99px;padding:5px 11px;min-height:36px;font-size:13px}
+.chips button.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
+.grid-student{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px}
+.picker-btn.empty .pb-dot{background:var(--line)}
+.disc{margin-top:14px}
+.disc-row{display:grid;grid-template-columns:auto minmax(0,.7fr) minmax(0,1.6fr);gap:8px;align-items:center}
+.seg.mini{margin:0}
+.seg.mini button{padding:6px 12px;min-height:38px}
+.sums{margin-top:12px;border-top:1px solid var(--line);padding-top:8px;display:grid;gap:3px;font-variant-numeric:tabular-nums}
+.sums .row{display:flex;justify-content:space-between;gap:12px}
+.sums .row.dr{color:#7a5400}
+.sums .row.big{font-weight:700;font-size:15px;margin-top:3px}
+.tag.rct{background:#e3f4ea;color:#1f7a4d}
+.cal{width:320px;overflow:auto}
+.cal-range{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:6px;align-items:center;padding:10px 12px 0;color:var(--muted)}
+.cal-end{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:5px 10px;min-height:46px;background:var(--field);min-width:0}
+.cal-end small{font-size:11px;color:var(--muted)}
+.cal-end span{font-weight:600;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cal-end.active{border:2px solid var(--navy);background:#fff;padding:4px 9px}
+.cal-end.active span{color:var(--navy)}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 4px}
+.cal-nav button{width:38px;height:38px;min-height:0;padding:0;display:grid;place-items:center}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;padding:0 10px 8px;text-align:center}
+.cal-grid .wd{font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
+.cal-grid .cw{display:flex;align-items:center;justify-content:center;height:40px}
+.cal-grid .cw.band{background:#e3ecf6}
+.cal-grid .cw.bs{background:linear-gradient(90deg,transparent 50%,#e3ecf6 50%)}
+.cal-grid .cw.be{background:linear-gradient(90deg,#e3ecf6 50%,transparent 50%)}
+.cd{width:36px;height:36px;min-height:0;padding:0;border-radius:50%;border:0;background:transparent;font-size:14px;color:var(--ink)}
+.cd:hover{background:#eef3f9}
+.cd.today{box-shadow:inset 0 0 0 1px #b9c1cd}
+.cd.inr{color:var(--navy);font-weight:600}
+.cd.sel,.cd.sel:hover{background:var(--navy);color:#fff;font-weight:700}
+.cal-foot{display:flex;align-items:center;gap:8px;padding:8px 12px 12px;border-top:1px solid var(--line)}
+.cal-foot span{flex:1;font-size:12px;color:var(--muted)}
+@media (max-width:640px){
+  .cal{width:auto}
+  .cd{width:40px;height:40px;font-size:15px}
+  .cal-grid .cw{height:44px}
+  .cal-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width:420px){ .grid-student{grid-template-columns:1fr} .disc-row{grid-template-columns:auto minmax(0,1fr)} .disc-row #f_discReason{grid-column:1 / -1} }
+/* subject picker */
+.picker-btn{width:100%;display:flex;align-items:center;gap:8px;text-align:left;background:var(--field);border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px 8px 12px;min-height:44px;font-size:15px;font-weight:600;color:var(--navy);cursor:pointer}
+.picker-btn:hover{border-color:#b9c1cd;background:#fff}
+.picker-btn .pb-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:none}
+.picker-btn.empty .pb-dot{background:var(--line)}
+.picker-btn .pb-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker-btn.empty .pb-text{color:var(--muted);font-weight:400}
+.picker-btn .pb-tag{font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:99px;background:#fdf1d6;color:#7a5400;flex:none}
+.picker-btn svg{flex:none;color:var(--muted);transition:transform .15s}
+.picker-btn[aria-expanded="true"]{border-color:var(--navy);background:#fff;box-shadow:0 0 0 3px rgba(7,55,99,.12)}
+.picker-btn[aria-expanded="true"] svg{transform:rotate(180deg);color:var(--navy)}
+.picker{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 18px 44px rgba(7,25,45,.2);display:flex;flex-direction:column;overflow:hidden}
+.picker[hidden]{display:none}
+.pk-grab,.pk-head{display:none}
+.pk-search{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);color:var(--muted)}
+.pk-search svg{flex:none}
+.pk-search input{border:0;background:transparent;padding:6px 0;min-height:34px;font-size:15px;outline:none}
+.pk-search input:focus{background:transparent}
+.pk-list{list-style:none;margin:0;padding:6px;overflow:auto;flex:1;overscroll-behavior:contain}
+.pk-opt{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink)}
+.pk-opt.active{background:#eef3f9}
+.pk-opt[aria-selected="true"]{color:var(--navy);font-weight:600}
+.pk-opt .ck{margin-left:auto;color:var(--navy);flex:none;visibility:hidden}
+.pk-opt[aria-selected="true"] .ck{visibility:visible}
+.pk-opt .ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:#fdf1d6;color:#7a5400}
+.pk-opt.pk-special{color:var(--navy);font-weight:600}
+.pk-opt.pk-special small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.pk-sep{height:1px;background:var(--line);margin:6px 4px}
+.pk-empty{padding:8px 10px 4px;color:var(--muted);font-size:13px}
+.pick-backdrop{position:fixed;inset:0;background:rgba(7,25,45,.45);z-index:59}
+.pick-backdrop[hidden]{display:none}
+@media (max-width:640px){
+  .picker{left:0!important;right:0!important;bottom:0!important;top:auto!important;width:auto!important;max-height:78dvh!important;
+    border-radius:18px 18px 0 0;border:0;padding-bottom:env(safe-area-inset-bottom,0px);animation:pkUp .2s ease-out}
+  .pk-grab{display:block;width:40px;height:4px;border-radius:99px;background:var(--line);margin:8px auto 0}
+  .pk-head{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 8px}
+  .pk-head b{font-size:16px;color:var(--ink)}
+  .pk-search{margin:0 12px 4px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+  .pk-search input{font-size:16px}
+  .pk-list{padding:4px 10px 12px}
+  .pk-opt{padding:13px 12px;font-size:16px}
+}
+/* ---------- tuition card editor ---------- */
+.seg.seg4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:480px}
+.seg.seg4 button{padding:8px 6px}
+.seg.seg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.tag.tc{background:#ece6f5;color:#5b3a86}
+.cs{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;margin-bottom:10px;background:#fff}
+.cs-head{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;text-align:left;padding:10px 12px;min-height:54px;border-radius:10px}
+.cs-dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.cs-title{flex:1;min-width:0;display:flex;flex-direction:column}
+.cs-title b{font-size:15px;color:var(--ink)}
+.cs-title small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-head svg{flex:none;color:var(--muted)}
+.cs-body{padding:4px 12px 14px;border-top:1px solid var(--line)}
+.cs-body > .grid2:first-child,.cs-body > .fld:first-child{margin-top:10px}
+.cs-hint{font-style:normal;color:#7a5400}
+.cs-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cs-days button{padding:0;min-height:42px;font-weight:600;color:var(--muted);background:var(--field)}
+.cs-days button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.cs-times{display:grid;grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:end}
+.cs-times label{margin-bottom:10px}
+.cs-dash{text-align:center;padding-bottom:20px;color:var(--muted)}
+.cs-full{background:#fff7e0;border-radius:8px;padding:9px 11px;font-size:13px;color:#5c4300;margin:0}
+.cl{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cl-head{display:flex;justify-content:space-between;gap:8px;background:#f3f5f8;padding:7px 10px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.cl-tip{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+.cl-grp{font-size:11.5px;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.05em;padding:10px 10px 2px}
+.cl-item{border-top:1px solid #eef1f5}
+.cl-item:first-of-type{border-top:0}
+.cl-row{width:100%;display:flex;align-items:center;gap:9px;border:0;border-radius:0;background:transparent;text-align:left;padding:8px 10px;min-height:44px;font-size:14px;color:var(--ink)}
+.cl-row:hover{background:#f6f8fb}
+.cl-row.sel .cl-t{font-weight:600;color:var(--navy)}
+.cl-box{width:22px;height:22px;border-radius:6px;border:1.5px solid #b9c1cd;background:#fff;display:grid;place-items:center;flex:none}
+.cl-box.on{background:var(--navy);border-color:var(--navy)}
+.cl-n{min-width:26px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;flex:none}
+.cl-t{flex:1;min-width:0}
+.cl-e{font-size:10.5px;font-weight:700;color:#7a5400;background:#fdf1d6;border-radius:99px;padding:1px 6px;flex:none}
+.cl-chrow{display:flex;align-items:stretch}
+.cl-tickbtn{border:0;border-radius:0;background:transparent;padding:0 4px 0 10px;min-height:44px;display:grid;place-items:center}
+.cl-open{padding-left:6px}
+.cl-count{font-size:12px;color:var(--muted);white-space:nowrap;flex:none}
+.cl-row.sel .cl-count{color:var(--navy);font-weight:600}
+.cl-sub{padding-left:42px;min-height:40px;font-size:13.5px;background:#fafbfc}
+.cl-ch.open{background:#fafbfc}
+.cl-detail{display:block;width:calc(100% - 20px);margin:0 10px 8px;min-height:34px;font-size:13.5px;padding:6px 9px}
+.cs-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cs-chip{display:inline-flex;align-items:center;gap:4px;background:#e6edf6;color:var(--navy);border-radius:99px;padding:3px 4px 3px 11px;font-size:13px;font-weight:600}
+.cs-chip button{border:0;background:transparent;min-height:26px;width:26px;padding:0;color:var(--navy);border-radius:50%}
+.cs-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.cs-add button{min-height:38px}
+.cs-body .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cs-grade{min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:14px 0 12px;background:#fbfcfd}
+.cs-grade legend{font-size:12px;font-weight:600;color:var(--ink);padding:0 4px}
+.cs-grade .fld{margin-bottom:8px}
+.cs-preview{font-size:12.5px;color:var(--muted)}
+.cs-preview b{color:var(--navy)}
+#cardDoc{width:540px;box-shadow:0 4px 24px rgba(16,24,40,.12);background:#fff}
+.chk{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink);margin:12px 0 0;cursor:pointer}
+.chk input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--navy);flex:none}
+.flag{font-size:11px;font-weight:700;margin-left:6px;padding:1px 7px;border-radius:99px;background:#e6edf6;color:var(--navy);white-space:nowrap}
+.flag.ok{background:#e3f4ea;color:#1f7a4d}
+.flag.grace{background:#fdf1d6;color:#7a5400}
+.flag.over{background:#fde8e6;color:#b42318}
+.inc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.inc-chips button{display:inline-flex;align-items:center;gap:7px;border-radius:99px;padding:6px 13px 6px 9px;min-height:40px;font-size:14px;background:var(--field);color:var(--muted)}
+.inc-chips button .bx{width:20px;height:20px;border-radius:5px;border:1.5px solid #b9c1cd;background:#fff;display:grid;place-items:center;flex:none}
+.inc-chips button.on{background:#e9f0f8;border-color:#c5d4e6;color:var(--navy);font-weight:600}
+.inc-chips button.on .bx{background:var(--navy);border-color:var(--navy)}
+.intake{background:#eef6ee;border:1px solid #cfe6d3;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--ink)}
+.intake b{display:block;color:var(--ok);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.intake p{margin:4px 0;white-space:pre-wrap}
+.intake small{color:var(--muted)}
+.chip-btn{border-radius:99px;padding:5px 12px;min-height:36px;font-size:13px}
+.chip-btn.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
+.cs-subjects{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}
+.cs-sum{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px}
+.cs-thumb{width:78px;height:112px;overflow:hidden;border:1px solid var(--line);border-radius:6px;flex:none;background:#fff}
+.cs-sum > div:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cs-sum small{color:var(--muted);font-size:12.5px}
+.cs-sum small.warn{color:#9a5b00}
+.cs-sum small:empty{display:none}
+@keyframes pkUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.picker{animation:none}.picker-btn svg{transition:none}}
+.sum{display:flex;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.sum b{font-size:15px}
+
+/* ---------- saved ---------- */
+.saved{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+.saved li{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.saved li:last-child{border-bottom:0}
+.saved .meta{flex:1;min-width:140px}
+.saved .meta b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.saved .meta small{color:var(--muted)}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#e6edf6;color:var(--navy);font-weight:700;white-space:nowrap}
+.tag.inv{background:#fdf1d6;color:#7a5400}
+.empty{color:var(--muted);font-size:13px}
+details summary{cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:2px 0}
+details[open] summary{margin-bottom:12px}
+details + details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+code{font-size:12px;background:#eef2f7;padding:1px 4px;border-radius:4px}
+
+/* ---------- preview ---------- */
+.preview-wrap{position:sticky;top:78px;overflow:hidden;min-width:0}
+.preview-scale{transform-origin:top left}
+.sheet-shadow{box-shadow:0 4px 24px rgba(16,24,40,.12)}
+
+/* ---------- mobile bottom bar ---------- */
+.bottombar{display:none}
+
+/* ---------- send dialog ---------- */
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(7,25,45,.55)}
+.dlg{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.dlg-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dlg-head h3{margin:0;font-size:16px;flex:1}
+.dlg-body{padding:16px;overflow:auto}
+.dlg-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:#fafbfc}
+.dlg-foot button{flex:1 1 180px}
+.dlg .status{font-size:12px;color:var(--muted);margin:8px 0 0}
+.svc{display:flex;align-items:center;gap:8px;font-size:13px;margin:0 0 12px}
+.svc .dot{width:9px;height:9px;border-radius:50%;background:#b9c1cd;flex:none}
+.svc.ok .dot{background:var(--ok)}
+.svc.warn .dot{background:#d08a00}
+.sent{font-size:11px;font-weight:600;color:var(--ok);margin-left:6px;white-space:nowrap}
+.pv-label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.wapv{background:#e7f6e9;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45}
+.wapv-doc{display:flex;align-items:center;gap:8px;background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px;color:var(--ink);word-break:break-word}
+.wapv-doc svg{flex:none;color:#c0392b}
+.wapv-body{white-space:pre-wrap;word-break:break-word}
+.wapv-foot{font-size:12px;color:var(--muted);margin-top:6px}
+
+.toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:9px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+#pdfStage{position:fixed;left:-10000px;top:0;width:612pt;pointer-events:none}
+
+/* ---------- THE DOCUMENT (US Letter, measured in pt from the original PDF) ---------- */
+.doc{position:relative;width:612pt;height:792pt;background:#fff;overflow:hidden;
+  font-family:Calibri,Carlito,"Segoe UI",sans-serif;font-size:11pt;color:#000;line-height:1}
+.doc .a{position:absolute;white-space:pre}
+.doc b{font-weight:700}
+.doc .bar{position:absolute;background:#073763}
+.doc .w{color:#fff;font-weight:700}
+.doc .title{position:absolute;left:343.4pt;width:211pt;text-align:center;font-weight:700;font-size:27.9pt;color:#073763}
+.doc .cell{position:absolute;white-space:nowrap;overflow:hidden}
+.doc .c{text-align:center}
+.doc .r{text-align:right}
+.doc .vline{position:absolute;width:1.4pt;background:#fff}
+.doc .gline{position:absolute;background:#bfbfbf}
+.doc .flow{position:absolute;width:490pt;line-height:13.8pt;white-space:normal}
+.doc .flow .li{display:flex;gap:3.5pt}
+.doc .flow .li > span:first-child{flex:none}
+.doc .flow .inc-h{margin-top:13pt}
+.doc .flow .inc2{display:flex;align-items:center;font-size:10pt;margin-left:-2.7pt;height:13.8pt}
+.doc .flow .inc2 img{width:12.9pt;height:15pt;margin-right:3.3pt}
+.doc .flow .sig{display:flex;gap:36pt;margin-top:34pt}
+.doc .flow .sig > div{width:220pt}
+.doc .flow .sig .ln{border-bottom:0.75pt solid #000;height:22pt;margin-bottom:3pt;display:flex;align-items:flex-end;padding-left:2pt}
+.doc .stamp{position:absolute;transform:translateX(-50%) rotate(-6deg);border:2.2pt solid #073763;border-radius:4pt;padding:3pt 10pt 4pt;color:#073763;
+  font-weight:700;display:flex;flex-direction:column;align-items:center;line-height:1}
+.doc .stamp span{font-size:18pt;letter-spacing:1.5pt}
+.doc .stamp small{font-size:8pt;letter-spacing:1pt;color:#7a5400;margin-top:2pt}
+.doc .flow .plan{margin-bottom:12pt}
+.doc .flow .plan-h{margin-bottom:3pt}
+.doc .flow .plan-t{display:grid;grid-template-columns:130pt 120pt 95pt;width:345pt;border:0.6pt solid #bfbfbf;border-top:0}
+.doc .flow .plan-t.st{grid-template-columns:120pt 110pt 90pt 70pt;width:390pt}
+.doc .flow .plan-t > div{padding:1.5pt 5pt;border-top:0.6pt solid #bfbfbf;white-space:nowrap}
+.doc .flow .plan-t > .ph{background:#073763;color:#fff;font-weight:700;border-top:0}
+.doc .flow .plan-t .r{text-align:right}
+.doc .flow .plan-t .ok{color:#1f7a4d;font-weight:700}
+.doc .flow .plan-t .due{color:#073763;font-weight:700}
+.doc .inc{position:absolute;left:56.6pt;display:flex;align-items:center;font-size:10pt}
+.doc .inc img{width:12.9pt;height:15pt;margin-right:3.3pt}
+
+/* ---------- tablet & phone ---------- */
+@media (max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr);padding:14px;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+  .preview-wrap{position:static}
+  body[data-view="edit"] .preview-wrap{display:none}
+  body[data-view="preview"] .editor{display:none}
+  .topbar{padding-left:14px;padding-right:14px}
+  .topbar .desk{display:none}
+  input,textarea,select{font-size:16px} /* stops iOS zooming into fields */
+  .bottombar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:20;
+    background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+  .bottombar button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:6px 4px;min-height:52px;border-color:transparent;background:transparent}
+  .bottombar button svg{width:22px;height:22px}
+  .bottombar button.on{color:var(--navy);background:#e9f0f8;font-weight:600}
+  .bottombar button.send{background:var(--navy);color:#fff}
+}
+  .item-head{display:none}
+  .item{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfd;position:relative}
+  .item .subj{grid-column:1 / -1;padding-right:40px}
+  .item .f > small{display:block}
+  .item .amt{grid-column:1 / -1;padding-top:2px;font-size:14px;font-weight:600}
+  .item .rm{position:absolute;top:12px;right:12px
+}
+@media (max-width:420px){ .grid2{grid-template-columns:1fr} .topbar h1{font-size:15px} }
+@media (min-width:981px){ .mob{display:none} }
+
+@page{size:letter;margin:0}
+@media print{
+  body{background:#fff}
+  .topbar,.editor,.toast,.bottombar,dialog{display:none!important}
+  #cardDoc{box-shadow:none}
+  .layout{display:block;padding:0}
+  .preview-wrap{position:static;display:block!important}
+  .preview-scale{transform:none!important;width:auto!important;height:auto!important}
+  .sheet-shadow{box-shadow:none}
+}
+</style>
+</head>
+<body data-view="edit">
+
+<header class="topbar">
+  <img src="logo.png" alt="LHQ">
+  <h1>Quotes &amp; Invoices</h1>
+  <div class="actions">
+    <button class="ghost" id="btnNew">New</button>
+    <button class="ghost" id="btnSave">Save</button>
+    <button class="ghost desk" id="btnPrint">Print</button>
+    <button class="ghost desk" id="btnSendTop">Send</button>
+    <button class="primary desk" id="btnPdfTop">Download PDF</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="editor">
+    <div class="panel">
+      <div class="seg seg4" id="typeSeg">
+        <button type="button" data-t="quote" class="on">Quote</button>
+        <button type="button" data-t="invoice">Invoice</button>
+        <button type="button" data-t="receipt">Receipt</button>
+        <button type="button" data-t="card">Card</button>
+      </div>
+      <div class="grid2">
+        <label><span id="numLabel">Quote number</span><input id="f_number" autocomplete="off"></label>
+        <div class="fld"><span class="lbl" id="dateLabel">Date</span><button type="button" class="date-btn" data-cal="date" id="btnDate" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span></span></button></div>
+      </div>
+      <div class="fld" id="dueRow"><span class="lbl" id="dueLabel">Valid until</span>
+        <div class="due-wrap">
+          <div class="chips" id="dueChips" role="group" aria-label="Quick dates">
+            <button type="button" data-days="7">7 days</button><button type="button" data-days="14">14 days</button><button type="button" data-days="30">30 days</button>
+          </div>
+          <button type="button" class="date-btn" data-cal="due" id="btnDue" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span></span></button>
+        </div>
+      </div>
+      <label id="refRow"><span id="refLabel">Quote reference</span><input id="f_ref" autocomplete="off" placeholder="e.g. Q-1038"></label>
+      <label id="nameRow"><span>Parent / guardian name</span><input id="f_name" placeholder="e.g. Mr Mathandalizwe" autocomplete="off"></label>
+      <div class="grid-student">
+        <label><span>Student name</span><input id="f_student" placeholder="e.g. Thando Mathandalizwe" autocomplete="off"></label>
+        <div class="fld"><span class="lbl">Year &amp; level</span><button type="button" class="picker-btn" data-pickfield="level" id="btnLevel" aria-haspopup="listbox" aria-expanded="false"><span class="pb-dot"></span><span class="pb-text"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      </div>
+      <div class="grid2" id="contactRow">
+        <label><span>Email</span><input id="f_email" type="email" inputmode="email" autocomplete="off" placeholder="parent@example.com"></label>
+        <label><span>WhatsApp number</span><input id="f_phone" type="tel" inputmode="tel" autocomplete="off" placeholder="0991 234 567"></label>
+      </div>
+      <label id="addrRow"><span>Address</span><input id="f_address" autocomplete="off"></label>
+      <label id="forRow"><span>Being payment for</span><input id="f_for" placeholder="e.g. Thando's Tuition"></label>
+      <div class="fld"><span class="lbl">Tuition period</span><button type="button" class="date-btn" data-cal="period" id="btnPeriod" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span></span></button></div>
+      <p class="hint" id="waHint">The WhatsApp number is only used for sending. It doesn't print on the document.</p>
+    </div>
+
+    <div class="panel" id="cardPanel" hidden>
+      <h2>Tuition card</h2>
+      <div class="intake" id="intakeBox" hidden><b>From the student's checklist</b><p id="intakeText"></p><small>Only you see this. It isn't printed on the card.</small></div>
+      <div class="grid2">
+        <label><span>School (optional)</span><input id="f_school" autocomplete="off" placeholder="e.g. Bishop Mackenzie"></label>
+        <label><span>Exam series (optional)</span><input id="f_exam" autocomplete="off" placeholder="e.g. May/June 2027"></label>
+      </div>
+      <div class="fld"><span class="lbl">Where</span>
+        <div class="chips" id="whereChips" role="group" aria-label="Where" style="flex-wrap:wrap;margin-bottom:6px">
+          <button type="button" data-w="LHQ Centre">LHQ Centre</button><button type="button" data-w="Online">Online</button><button type="button" data-w="Student's home">Student's home</button>
+        </div>
+        <input id="f_where" autocomplete="off" placeholder="Or type the place" aria-label="Where">
+      </div>
+      <label><span>Notes for all tutors (optional)</span><textarea id="f_cardNote" rows="3" placeholder="e.g. Prefers worked examples first. Has a Physics mock on 9 Nov."></textarea></label>
+      <p class="hint">Only for tutors: the card shows no fees, payments or parent contact details.</p>
+    </div>
+
+    <div class="panel" id="cardSubjPanel" hidden>
+      <h2>Subjects on the card</h2>
+      <p class="hint" id="cardLevelNote" style="margin:-6px 0 10px"></p>
+      <div id="cardSubs"></div>
+      <button type="button" class="small" id="btnAddCardSubject">+ Add subject</button>
+    </div>
+
+    <div class="panel" id="itemsPanel">
+      <h2>Subjects</h2>
+      <div id="itemsBody" class="items"></div>
+      <button type="button" class="small" style="margin-top:10px" id="btnAddItem">+ Add subject</button>
+      <div class="disc">
+        <span class="lbl">Discount</span>
+        <div class="disc-row">
+          <div class="seg mini" id="discSeg" role="group" aria-label="Discount type">
+            <button type="button" data-d="pct" class="on">%</button><button type="button" data-d="amt">MKW</button>
+          </div>
+          <input id="f_discValue" inputmode="decimal" placeholder="0" aria-label="Discount amount">
+          <input id="f_discReason" placeholder="Reason, e.g. Sibling" aria-label="Discount reason (prints on the document)">
+        </div>
+      </div>
+      <div class="fld" id="planRow" style="margin-top:14px;margin-bottom:0"><span class="lbl">Payment</span>
+        <div class="seg seg2" id="planSeg" role="group" aria-label="Payment" style="max-width:380px;margin-bottom:10px">
+          <button type="button" data-p="" class="on">Pay in full</button><button type="button" data-p="half">50/50 plan</button>
+        </div>
+        <div class="grid2" id="planDates" hidden>
+          <div class="fld"><span class="lbl">1st 50% due by</span><button type="button" class="date-btn" data-cal="plan1" id="btnPlan1" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span></span></button></div>
+          <div class="fld"><span class="lbl">2nd 50% due by</span><button type="button" class="date-btn" data-cal="plan2" id="btnPlan2" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span></span></button></div>
+        </div>
+        <p class="hint" id="planHint" hidden style="margin:-4px 0 0"></p>
+      </div>
+      <label class="chk" id="instLineRow" hidden><input type="checkbox" id="f_instLine" checked> Show “Instalment plans are available on request”</label>
+      <label id="paidRow" style="margin-top:12px"><span>Amount already paid (MKW)</span><input id="f_paid" inputmode="decimal" placeholder="0"></label>
+      <div class="sums" id="sums"></div>
+    </div>
+
+    <div class="panel" id="incPanel">
+      <h2>Every LHQ Enrollment Includes</h2>
+      <div class="inc-chips" id="incChips" role="group" aria-label="Items to include"></div>
+      <p class="hint" id="incHint"></p>
+    </div>
+
+    <div class="panel" id="payPanel" hidden>
+      <h2>Payment received</h2>
+      <div class="grid2">
+        <label><span>Amount received (MKW)</span><input id="f_received" inputmode="decimal" placeholder="0"></label>
+        <label><span>Paid before this (MKW)</span><input id="f_prevPaid" inputmode="decimal" placeholder="0"></label>
+      </div>
+      <div class="grid2">
+        <div class="fld"><span class="lbl">Payment method</span><button type="button" class="picker-btn" data-pickfield="method" id="btnMethod" aria-haspopup="listbox" aria-expanded="false"><span class="pb-dot"></span><span class="pb-text"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <label><span>Payment reference</span><input id="f_payRef" autocomplete="off" placeholder="Bank or mobile money ref."></label>
+      </div>
+      <label><span>Received by (prints above the signature line)</span><input id="f_receivedBy" autocomplete="off" placeholder="Staff member's name"></label>
+    </div>
+
+    <div class="panel">
+      <h2>Saved</h2>
+      <ul class="saved" id="savedList"></ul>
+    </div>
+
+    <div class="panel">
+      <details>
+        <summary>Email &amp; WhatsApp messages</summary>
+        <label><span>Email subject</span><input id="t_emailSubject"></label>
+        <label><span>Email message (quotes &amp; invoices)</span><textarea id="t_emailBody" rows="12"></textarea></label>
+        <label><span>WhatsApp message (quotes &amp; invoices)</span><textarea id="t_waBody" rows="9"></textarea></label>
+        <label><span>Receipt email message</span><textarea id="t_receiptEmailBody" rows="10"></textarea></label>
+        <label><span>Receipt WhatsApp message</span><textarea id="t_receiptWaBody" rows="6"></textarea></label>
+        <p class="hint">These fill in automatically:
+          <code>{name}</code> <code>{student}</code> <code>{level}</code> <code>{type}</code> <code>{Type}</code> <code>{number}</code> <code>{ref}</code> <code>{date}</code> <code>{due}</code>
+          <code>{for}</code> <code>{period}</code> <code>{subjects}</code> <code>{summary}</code> <code>{subtotal}</code> <code>{discount}</code> <code>{total}</code> <code>{paid}</code> <code>{balance}</code>
+          <code>{received}</code> <code>{prevpaid}</code> <code>{method}</code>
+          <code>{bank}</code> <code>{accname}</code> <code>{branch}</code> <code>{accno}</code> <code>{mobile}</code>
+          <code>{includesline}</code> <code>{popphone}</code> <code>{email}</code> <code>{phone}</code></p>
+        <button class="small" id="btnResetTemplates" style="margin-top:8px">Restore default messages</button>
+      </details>
+      <details>
+        <summary>Lists</summary>
+        <label><span>Subjects, one per line</span><textarea id="s_subjects" rows="8"></textarea></label>
+        <label><span>Year &amp; level, one per line</span><textarea id="s_levels" rows="6"></textarea></label>
+        <label><span>Payment methods, one per line</span><textarea id="s_methods" rows="4"></textarea></label>
+        <label><span>Every LHQ Enrollment Includes, one per line</span><textarea id="s_includes" rows="6"></textarea></label>
+        <label><span>Tutors, one per line</span><textarea id="s_tutors" rows="6"></textarea></label>
+        <label><span>Grades, one per line</span><textarea id="s_grades" rows="5"></textarea></label>
+        <label><span>Grade based on, one per line</span><textarea id="s_gradeBasis" rows="6"></textarea></label>
+        <label><span>Session lengths, one per line</span><textarea id="s_sessionLengths" rows="5"></textarea></label>
+      </details>
+      <details id="clSetup">
+        <summary>Student topic checklist</summary>
+        <p class="hint" style="margin:0 0 10px">Send students this link. They choose their subjects and topics and send it to 0992 525 250 on WhatsApp or to learnhqes@gmail.com. Open the link in their message on this device and a new tuition card fills in with their choices.</p>
+        <input id="clLink" readonly aria-label="Checklist link">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+          <button class="small" id="btnClCopy">Copy link</button>
+          <button class="small wa" id="btnClWa">Send link on WhatsApp</button>
+          <button class="small" id="btnClOpen">Open checklist</button>
+        </div>
+      </details>
+      <details id="numSetup">
+        <summary>Numbering</summary>
+        <p class="hint" style="margin:0 0 10px">Numbers fill in automatically. Set where each series continues from, for example if LHQ has already issued invoices up to 57, set the next invoice to 58.</p>
+        <div class="num-grid">
+          <label><span>Next quote</span><input id="n_quote" inputmode="numeric" autocomplete="off"><small id="np_quote"></small></label>
+          <label><span>Next invoice</span><input id="n_invoice" inputmode="numeric" autocomplete="off"><small id="np_invoice"></small></label>
+          <label><span>Next receipt</span><input id="n_receipt" inputmode="numeric" autocomplete="off"><small id="np_receipt"></small></label>
+          <label><span>Next card</span><input id="n_card" inputmode="numeric" autocomplete="off"><small id="np_card"></small></label>
+        </div>
+      </details>
+      <details>
+        <summary>Company &amp; bank details</summary>
+        <div class="grid2">
+          <label><span>Email</span><input id="s_email"></label>
+          <label><span>Phone (header)</span><input id="s_phone"></label>
+        </div>
+        <label><span>Bank name</span><input id="s_bank"></label>
+        <label><span>Account name</span><input id="s_accname"></label>
+        <div class="grid2">
+          <label><span>Branch</span><input id="s_branch"></label>
+          <label><span>Account number</span><input id="s_accno" inputmode="numeric"></label>
+          <label><span>PoP phone number</span><input id="s_popphone"></label>
+          <label><span>Mobile banking number</span><input id="s_mobile"></label>
+        </div>
+        <label><span>Default cost per session (MKW)</span><input id="s_rate" inputmode="decimal"></label>
+        <div class="grid2">
+          <label><span>Quotes valid for (days)</span><input id="s_validDays" inputmode="numeric"></label>
+          <label><span>Invoices due after (days)</span><input id="s_dueDays" inputmode="numeric"></label>
+          <label><span>Instalment grace period (days)</span><input id="s_graceDays" inputmode="numeric"></label>
+        </div>
+        <button class="small" id="btnResetSettings">Restore defaults</button>
+      </details>
+      <details id="emailSetup">
+        <summary>Sending (email &amp; WhatsApp)</summary>
+        <p class="svc" id="svcEmail"><span class="dot"></span><span>Email: checking…</span></p>
+        <p class="svc" id="svcWa"><span class="dot"></span><span>WhatsApp: checking…</span></p>
+        <label><span>Access code</span><input id="s_code" type="password" autocomplete="off" placeholder="The code set in Netlify"></label>
+        <p class="hint">Enter the access code once on each phone, tablet or computer. It stays on this device and stops strangers from using the app to send messages from LHQ's accounts.</p>
+        <button class="small" id="btnCheckSvc" style="margin-top:8px">Check connection</button>
+      </details>
+    </div>
+  </section>
+
+  <section class="preview-wrap" id="previewWrap">
+    <div class="preview-scale" id="previewScale">
+      <div class="doc sheet-shadow" id="doc"></div>
+      <div id="cardDoc" hidden></div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottombar" aria-label="App sections">
+  <button id="tabEdit" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>Edit</button>
+  <button id="tabPreview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>Preview</button>
+  <button id="btnPdfMob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>PDF</button>
+  <button id="btnSendMob" class="send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12l16-8-6 17-3-7-7-2z"/></svg>Send</button>
+</nav>
+
+<dialog id="sendDlg">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h3 id="sendTitle">Send quote</h3>
+      <button class="small" id="btnCloseDlg" aria-label="Close">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="seg" id="chanSeg">
+        <button data-c="email" class="on">Email</button>
+        <button data-c="wa">WhatsApp</button>
+      </div>
+      <div id="emailFields">
+        <label><span>To</span><input id="m_to" type="email" inputmode="email" placeholder="parent@example.com"></label>
+        <label><span>CC <em style="font-style:normal;opacity:.7">(optional, separate with commas)</em></span><input id="m_cc" type="email" inputmode="email" multiple placeholder="second.parent@example.com"></label>
+        <label><span>Subject</span><input id="m_subject"></label>
+      </div>
+      <div id="waFields" hidden>
+        <label><span>WhatsApp number</span><input id="m_wa" type="tel" inputmode="tel" placeholder="0991 234 567"></label>
+      </div>
+      <div id="msgBox">
+        <label><span>Message</span><textarea id="m_body" rows="11"></textarea></label>
+        <p class="hint">Changes here apply to this message only. To change the default wording, open “Email &amp; WhatsApp messages” in the editor.</p>
+      </div>
+      <div id="waPreview" hidden>
+        <span class="pv-label">What the parent receives</span>
+        <div class="wapv">
+          <div class="wapv-doc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span id="waPvFile"></span></div>
+          <div id="waPvBody" class="wapv-body"></div>
+          <div id="waPvFooter" class="wapv-foot"></div>
+        </div>
+        <p class="hint">WhatsApp only lets businesses start a chat with a message Meta has approved, so this wording is fixed. To change it, edit the template in WhatsApp Manager.</p>
+      </div>
+      <p class="status" id="sendStatus"></p>
+    </div>
+    <div class="dlg-foot">
+      <button class="primary" id="btnSendNow" hidden>Send email now</button>
+      <button class="navy" id="btnShare" hidden>Share with PDF attached</button>
+      <button id="btnOpenApp">Open Email</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="cardShareDlg">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h3>Share tuition card</h3>
+      <button class="small" id="csClose" aria-label="Close">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="seg seg2" id="csWhich" role="group" aria-label="What to share">
+        <button type="button" data-w="all" class="on">Whole card</button>
+        <button type="button" data-w="one">One subject</button>
+      </div>
+      <div class="cs-subjects" id="csSubjects" hidden></div>
+      <div class="cs-sum">
+        <div class="cs-thumb" id="csThumb" aria-hidden="true"></div>
+        <div><b id="csTitle"></b><small id="csSub"></small><small id="csCode"></small><small class="warn" id="csWarn"></small></div>
+      </div>
+      <p class="hint" style="margin-top:12px">“Share” opens your phone's share menu. Choose WhatsApp, then the staff group. On a computer, the file downloads so you can attach it.</p>
+    </div>
+    <div class="dlg-foot cs-actions">
+      <button class="wa" id="csImage">Share image</button>
+      <button class="navy" id="csPdf">Share PDF</button>
+      <button id="csSave">Save image</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="pick-backdrop" id="pickBackdrop" hidden></div>
+<div class="picker" id="picker" hidden>
+  <div class="pk-grab"></div>
+  <div class="pk-head"><b id="pkTitle">Choose a subject</b><button class="small" id="pkClose" type="button" aria-label="Close">✕</button></div>
+  <div class="pk-search">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="pkSearch" type="text" placeholder="Search or type a subject" autocomplete="off" enterkeyhint="done" aria-label="Search subjects" aria-controls="pkList">
+  </div>
+  <ul class="pk-list" id="pkList" role="listbox" aria-label="Subjects"></ul>
+</div>
+<div class="pick-backdrop" id="calBackdrop" hidden></div>
+<div class="picker cal" id="cal" hidden role="dialog" aria-label="Choose a date">
+  <div class="pk-grab"></div>
+  <div class="pk-head"><b id="calTitle">Choose a date</b><button class="small" id="calClose" type="button" aria-label="Close">✕</button></div>
+  <div class="cal-range" id="calRange">
+    <button type="button" class="cal-end" id="calStartBtn"><small>Starts</small><span id="calStartTxt">Choose</span></button>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    <button type="button" class="cal-end" id="calEndBtn"><small>Ends</small><span id="calEndTxt">Choose</span></button>
+  </div>
+  <div class="cal-nav">
+    <button type="button" id="calPrev" aria-label="Previous month"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <b id="calMonth"></b>
+    <button type="button" id="calNext" aria-label="Next month"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="cal-grid" id="calGrid"></div>
+  <div class="cal-foot"><span id="calInfo"></span><button type="button" class="small" id="calClear">Clear</button><button type="button" class="small navy" id="calDone">Done</button></div>
+</div>
+<div id="pdfStage" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ================= storage ================= */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+const F = id => document.getElementById(id);
+
+const DEFAULT_SUBJECTS = ['Mathematics','Additional Mathematics','Physics','Chemistry','Biology','Combined Science',
+  'English Language','English Literature','Economics','Business Studies','Accounting','Computer Science','ICT',
+  'Geography','History','French','Global Perspectives'];
+
+const DEFAULT_SETTINGS = {
+  email:'learnhqes@gmail.com', phone:'265 992 525 250',
+  bank:'National Bank of Malawi', accname:'LearnHQ Tutoring and Training',
+  branch:'Gateway', accno:'1007401201',
+  popphone:'0992 525 250', mobile:'0992 520 520', rate:'15000', validDays:'30', dueDays:'7', graceDays:'3',
+  subjects: DEFAULT_SUBJECTS.join('\n'),
+  levels: ['Year 1','Year 2','Year 3','Year 4','Year 5','Year 6 · Primary Checkpoint','Year 7','Year 8','Year 9 · Checkpoint',
+    'Year 10 · IGCSE','Year 11 · IGCSE','Year 12 · AS Level','Year 13 · A Level','IB','IELTS','SAT','College'].join('\n'),
+  methods: ['Bank transfer','Airtel Money','TNM Mpamba','Cash','Cheque'].join('\n'),
+  includes: ['Success Planner','Success Coaching','Progress Reports','Study Guides','Daily Assesments','Online Resource Hub'].join('\n'),
+  tutors: ['Catherine Mkwinda','Emmanuel Mkwamba','Ungweru Kaonga','Mayamiko Goliati','Maureen Story','Wanangwa Msutu'].join('\n'),
+  grades: ['A*','A','B','C','D','E','F','G','U'].join('\n'),
+  gradeBasis: ['End of term results','Mid-term results','Mock exam','Class test','School report','Checkpoint results','LHQ assessment','Parent or student estimate'].join('\n'),
+  sessionLengths: ['30 minutes','45 minutes','1 hour','1.5 hours','2 hours'].join('\n')
+};
+
+const DEFAULT_TEMPLATES = {
+  emailSubject: 'LHQ Learning Solutions – Tutoring {Type} {number}',
+  emailBody:
+`Dear {name},
+
+Thank you for choosing LHQ Learning Solutions. Please find attached your tutoring {type} ({number}) for {for}, covering {period}.
+
+{subjects}
+
+{summary}
+
+Payment details
+Bank: {bank}
+Account name: {accname}
+Branch: {branch}
+Account number: {accno}
+Mobile banking: {mobile} (please include the withdrawal fee)
+
+Kindly send your proof of payment to {popphone} or {email}. A receipt will be issued once the payment has been confirmed.
+
+{includesline}
+
+Warm regards,
+LHQ Learning Solutions
++{phone} · {email}`,
+  waBody:
+`Hello {name},
+
+Thank you for choosing LHQ Learning Solutions. Here is your tutoring {type} ({number}) for {for}, {period}.
+
+{summary}
+
+Bank: {bank}, {accname}, {branch} branch, Acc. {accno}
+Mobile banking: {mobile} (include the withdrawal fee)
+
+Please send proof of payment to {popphone}. A receipt will follow once payment is confirmed.
+
+LHQ Learning Solutions`,
+  receiptEmailBody:
+`Dear {name},
+
+Thank you for your payment of MKW {received} for {for}. Please find attached your receipt ({number}){refline}.
+
+Invoice total: MKW {total}
+Paid before this: MKW {prevpaid}
+This payment: MKW {received}
+Balance remaining: MKW {balance}
+
+Please keep this receipt for your records. For any questions, call {popphone} or email {email}.
+
+Warm regards,
+LHQ Learning Solutions
++{phone} · {email}`,
+  receiptWaBody:
+`Hello {name},
+
+Thank you for your payment of *MKW {received}* for {for}. Here is your receipt ({number}).
+
+Balance remaining: *MKW {balance}*
+
+Please keep this receipt for your records.
+LHQ Learning Solutions`
+};
+
+let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('lhq_settings', {}));
+let templates = Object.assign({}, DEFAULT_TEMPLATES, store.get('lhq_templates', {}));
+let saved = store.get('lhq_saved', []);
+const lines = v => String(v||'').split('\n').map(s=>s.trim()).filter(Boolean);
+const subjectList = () => lines(settings.subjects);
+const levelList = () => lines(settings.levels);
+const methodList = () => lines(settings.methods);
+
+/* ---------- numbering: a separate series per document type ---------- */
+const PREFIX = {quote:'Q', invoice:'INV', receipt:'RCT', card:'TC'};
+const WORD = {quote:'Quote', invoice:'Invoice', receipt:'Receipt', card:'Tuition card'};
+const TYPES = ['quote','invoice','receipt','card'];
+function parseNum(type, n){
+  const m = String(n||'').trim().match(/^(Q|INV|RCT|TC)-?(\d+)$/i);
+  if(m) return {type:{Q:'quote',INV:'invoice',RCT:'receipt',TC:'card'}[m[1].toUpperCase()], n:+m[2]};
+  const p = parseInt(n,10); return isNaN(p) ? null : {type:type||'quote', n:p};
+}
+function counters(){
+  const c = Object.assign({quote: store.get('lhq_lastnum',1037), invoice:0, receipt:0, card:0}, store.get('lhq_counters',{}));
+  saved.forEach(s=>{ const p = parseNum(s.type||'quote', s.number); if(p && p.n > (c[p.type]||0)) c[p.type] = p.n; });
+  return c;
+}
+function usedMax(type){
+  let m = 0;
+  saved.forEach(s=>{ const p = parseNum(s.type||'quote', s.number); if(p && p.type===type && p.n > m) m = p.n; });
+  return m;
+}
+function nextNumber(type){ return PREFIX[type] + '-' + String((counters()[type]||0) + 1).padStart(4,'0'); }
+function bumpCounter(type, number){
+  const p = parseNum(type, number); if(!p) return;
+  const c = store.get('lhq_counters',{}); if(!c[p.type] || p.n > c[p.type]){ c[p.type] = p.n; store.set('lhq_counters', c); }
+}
+
+/* ---------- dates (ISO yyyy-mm-dd, local time) ---------- */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTH = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const WDAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const isoOf = dt => dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+const parseISO = iso => { const [y,m,d] = iso.split('-').map(Number); return new Date(y, m-1, d); };
+function todayISO(){ return isoOf(new Date()); }
+const addDays = (iso, n) => { const d = parseISO(iso); d.setDate(d.getDate() + n); return isoOf(d); };
+const dayDiff = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000);
+const niceDate = iso => { if(!iso) return ''; const d = parseISO(iso); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
+const wkDate = iso => iso ? WDAY[parseISO(iso).getDay()] + ' ' + niceDate(iso) : '';
+function rangeText(a, b){
+  if(!a) return '';
+  if(!b) return niceDate(a) + ' onwards';
+  const A = parseISO(a), B = parseISO(b);
+  if(A.getFullYear() !== B.getFullYear()) return `${niceDate(a)} – ${niceDate(b)}`;
+  if(A.getMonth() === B.getMonth()) return `${A.getDate()} – ${B.getDate()} ${MON[B.getMonth()]} ${B.getFullYear()}`;
+  return `${A.getDate()} ${MON[A.getMonth()]} – ${B.getDate()} ${MON[B.getMonth()]} ${B.getFullYear()}`;
+}
+function rangeLength(a, b){
+  if(!a || !b) return '';
+  const days = dayDiff(a, b) + 1;
+  if(days < 7) return days === 1 ? '1 day' : `${days} days`;
+  const w = Math.max(1, Math.round(days / 7)); return w === 1 ? '1 week' : `${w} weeks`;
+}
+function periodText(d = doc){
+  if(d.periodStart){ const len = rangeLength(d.periodStart, d.periodEnd); return rangeText(d.periodStart, d.periodEnd) + (len ? ` (${len})` : ''); }
+  return d.period || '';
+}
+
+/* ---------- documents ---------- */
+const DOC_FIELDS = { id:null, type:'quote', number:'', date:'', dueDate:'', ref:'', name:'', student:'', level:'', address:'', email:'', phone:'',
+  forWhat:'', periodStart:'', periodEnd:'', period:'', items:[], discType:'pct', discValue:'', discReason:'',
+  paid:'', received:'', prevPaid:'', method:'Bank transfer', payRef:'', receivedBy:'',
+  school:'', exam:'', where:'', cardNote:'', subjects:[], intake:'', checklistId:'', incOff:[], plan:'', plan1:'', plan2:'', noInstLine:false };
+const normalize = d => Object.assign(JSON.parse(JSON.stringify(DOC_FIELDS)), d || {});
+function defaultDue(type, from){
+  if(type==='quote') return addDays(from, num(settings.validDays) || 30);
+  if(type==='invoice') return addDays(from, num(settings.dueDays) || 7);
+  return '';   // receipts and tuition cards have no due date
+}
+function blankDoc(type = 'quote'){
+  const date = todayISO();
+  return normalize({ type, number:nextNumber(type), date, dueDate:defaultDue(type, date),
+    items:[{desc:'Mathematics',days:'2',sessions:'8',cost:settings.rate}] });
+}
+/* A new document made from an existing one: quote → invoice → receipt */
+function convertDoc(src, type){
+  const d = normalize(JSON.parse(JSON.stringify(src)));
+  ['sentAt','sentTo','waSentAt','waSentTo','savedAt','total'].forEach(k=>delete d[k]);
+  d.id = null; d.type = type; d.number = nextNumber(type); d.date = todayISO(); d.dueDate = defaultDue(type, d.date);
+  const t = totals(src);
+  if(type==='invoice'){ d.ref = src.type==='quote' ? src.number : (src.ref || ''); d.paid = ''; }
+  if(type==='receipt'){
+    d.ref = src.type==='invoice' ? src.number : '';
+    d.prevPaid = src.type==='invoice' && t.paid ? String(t.paid) : '';
+    d.received = String(Math.max(0, src.type==='invoice' ? t.balance : t.total));
+    const P = planInfo(src); if(P && P.next) d.received = String(P.next.left);   // on a payment plan, the next instalment
+    d.payRef = '';
+  }
+  if(type==='quote') d.ref = '';
+  if(type==='card'){
+    d.ref = src.type==='card' ? src.ref : src.number;
+    if(src.type!=='card' || !(d.subjects||[]).length) d.subjects = cardSubjectsFromItems(src.items, src.level);
+    d.dueDate = '';
+  }
+  return d;
+}
+
+/* ================= formatting ================= */
+const num = v => { const n = parseFloat(String(v??'').replace(/,/g,'')); return isNaN(n)?0:n; };
+const money = n => n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fmtDate(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; }
+function totals(d = doc){
+  const subtotal = (d.items||[]).reduce((s,it)=>s+num(it.sessions)*num(it.cost),0);
+  let discount = d.discType==='amt' ? num(d.discValue) : subtotal * num(d.discValue) / 100;
+  discount = Math.round(Math.min(Math.max(discount, 0), subtotal) * 100) / 100;
+  const total = subtotal - discount;
+  const paid = d.type==='invoice' ? num(d.paid) : 0;
+  const prevPaid = d.type==='receipt' ? num(d.prevPaid) : 0;
+  const received = d.type==='receipt' ? num(d.received) : 0;
+  const balance = d.type==='receipt' ? total - prevPaid - received : total - paid;
+  return {subtotal, discount, total, paid, prevPaid, received, balance};
+}
+function discountInner(d = doc){
+  const reason = (d.discReason||'').trim(), pct = d.discType!=='amt' ? `${num(d.discValue)}%` : '';
+  return [reason, pct].filter(Boolean).join(' ');
+}
+function discountLabel(d = doc){ const inner = discountInner(d); return inner ? `Discount (${inner})` : 'Discount'; }
+
+let doc = normalize(store.get('lhq_draft', null) || blankDoc());
+if(!doc.date) doc.date = todayISO();
+
+/* ================= document renderer =================
+   Coordinates in points, taken from the original PDF (612 x 792 pt). */
+/* ---------- payment plan: 50% at the start, 50% half-way through the tuition period ---------- */
+function planInfo(d = doc){
+  if(d.plan!=='half' || d.type==='card' || d.type==='quote') return null;   // quotes are always in full
+  const t = totals(d), a1 = Math.round(t.total*50)/100, a2 = Math.round((t.total - a1)*100)/100;
+  const start = d.periodStart || d.date || todayISO();
+  const date1 = d.plan1 || start;
+  // the 2nd instalment is due on the first day of the second half, counted in whole weeks (4 weeks -> start of week 3)
+  let mid = addDays(date1, 14);
+  if(d.periodStart && d.periodEnd){
+    const days = dayDiff(d.periodStart, d.periodEnd) + 1, weeks = Math.round(days / 7);
+    mid = weeks >= 2 ? addDays(d.periodStart, Math.floor(weeks / 2) * 7) : addDays(d.periodStart, Math.floor(days / 2));
+  }
+  const date2 = d.plan2 || mid;
+  const paid = d.type==='invoice' ? t.paid : d.type==='receipt' ? t.prevPaid + t.received : 0;
+  const rows = [{n:1, label:'1st instalment (50%)', short:'1st instalment', amt:a1, due:date1, paid: paid >= a1 - 0.005},
+                {n:2, label:'2nd instalment (50%)', short:'2nd instalment', amt:a2, due:date2, paid: paid >= t.total - 0.005}];
+  const next = rows.find(r=>!r.paid) || null;
+  // what is still owed on the next instalment (part payments count towards it)
+  if(next) next.left = Math.round((next.n===1 ? a1 - paid : t.total - Math.max(paid, a1))*100)/100;
+  return {rows, next, paid, total:t.total};
+}
+/* "Every LHQ Enrollment Includes": all items by default; doc.incOff holds the ones removed from this document */
+const graceDays = () => Math.max(0, Math.round(num(settings.graceDays)));
+/* one line for the next payment; if it is the 2nd instalment the grace-period rule is joined on */
+function nextLine(P, html){
+  if(!P || !P.next) return '';
+  const g = graceDays(), r = P.next, b = x => html ? `<b>${x}</b>` : x;
+  let line = b(`Next payment: MKW ${money(r.left)} (${r.short}) is due by ${fmtDate(r.due)}.`);
+  if(r.n===2) line += g ? ` If it is not received by ${fmtDate(addDays(r.due, g))} (${g}-day grace period), sessions are paused until payment is confirmed. Paused sessions are made up once payment is received.`
+    : ' If it is not received by then, sessions are paused until payment is confirmed. Paused sessions are made up once payment is received.';
+  else if(graceLine(P)) line += (html ? '</span></div><div class="li"><span>•</span><span>' : '\n') + graceLine(P);
+  return line;
+}
+function graceLine(P){
+  const r = P && P.rows[1]; if(!r || r.paid) return '';
+  const g = graceDays();
+  return g ? `The second instalment is due by ${fmtDate(r.due)}. If it is not received by ${fmtDate(addDays(r.due, g))} (${g}-day grace period), sessions are paused until payment is confirmed. Paused sessions are made up once payment is received.`
+    : `The second instalment is due by ${fmtDate(r.due)}. If it is not received by then, sessions are paused until payment is confirmed. Paused sessions are made up once payment is received.`;
+}
+/* where an invoice stands, for the Saved list */
+function invoiceFlag(d){
+  if((d.type||'quote')!=='invoice') return '';
+  const t = totals(d), today = todayISO();
+  if(t.total > 0 && t.balance <= 0.005) return '<span class="flag ok">Paid</span>';
+  const P = planInfo(d);
+  if(P && P.next){
+    const end = addDays(P.next.due, graceDays());
+    if(today > end) return `<span class="flag over">${P.next.short} overdue</span>`;
+    if(today > P.next.due) return `<span class="flag grace">${P.next.short} in grace until ${niceDate(end)}</span>`;
+    return `<span class="flag">${P.next.short} due ${niceDate(P.next.due)}</span>`;
+  }
+  if(d.dueDate && today > d.dueDate) return '<span class="flag over">Overdue</span>';
+  return '';
+}
+function includedList(d = doc){ const off = d.incOff || []; return lines(settings.includes).filter(x=>!off.includes(x)); }
+function renderIncludes(){
+  const all = lines(settings.includes), off = doc.incOff || [];
+  const tick = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>';
+  F('incChips').innerHTML = all.map(x=>{ const on = !off.includes(x);
+    return `<button type="button" data-inc="${esc(x)}" class="${on?'on':''}" aria-pressed="${on}"><span class="bx">${on?tick:''}</span>${esc(x)}</button>`; }).join('');
+  const n = all.filter(x=>!off.includes(x)).length, w = WORD[doc.type] ? WORD[doc.type].toLowerCase() : 'document';
+  F('incHint').textContent = n===all.length ? `All included. Tap an item to leave it off this ${w}.`
+    : n ? `${n} of ${all.length} included on this ${w}. Tap to add or remove.` : `Nothing ticked, so this section is left off the ${w}.`;
+}
+function renderDoc(){
+  if(doc.type==='card'){ renderCardPreview(); return; }
+  const S = settings, T = doc.type, t = totals();
+  const at = (x,y,html,extra='') => `<div class="a" style="left:${x}pt;top:${y-1}pt;${extra}">${html}</div>`;
+  const bar = (x,y,w,hh=13.4) => `<div class="bar" style="left:${x}pt;top:${y}pt;width:${w}pt;height:${hh}pt"></div>`;
+  let h = '';
+
+  h += `<img src="logo.png" alt="" style="position:absolute;left:50.5pt;top:65.2pt;width:104.2pt;height:54.4pt">`;
+  h += `<div class="title" style="top:${84.03-3.5}pt">TUTORING</div>`;
+  h += `<div class="title" style="top:${111.63-3.5}pt">${WORD[T].toUpperCase()}</div>`;
+  h += at(59.28,125.4,`<b>Email :</b> ${esc(S.email)}`);
+  h += at(59.28,139.22,`<b>Phone :</b> ${esc(S.phone)}`);
+
+  // top-left: bank details (quote, invoice) or payment details (receipt)
+  h += bar(57.6,164.9,223.9);
+  if(T==='receipt'){
+    h += at(59.28,166.82,'Payment Details','color:#fff;font-weight:700');
+    h += at(59.28,180.62,`<b>Amount Received:</b> MKW ${money(t.received)}`);
+    h += at(59.28,194.42,`<b>Payment Method:</b> ${esc(doc.method)}`);
+    h += at(59.28,208.22,`<b>Payment Reference:</b> ${esc(doc.payRef)}`);
+    h += at(59.28,222.02,`<b>Date Received:</b> ${esc(fmtDate(doc.date))}`);
+  } else {
+    h += at(59.28,166.82,'Bank Details','color:#fff;font-weight:700');
+    h += at(59.28,180.62,`<b>Bank Name:</b> ${esc(S.bank)}`);
+    h += at(59.28,194.42,`<b>Account Name:</b> ${esc(S.accname)}`);
+    h += at(59.28,208.22,`<b>Branch:</b> ${esc(S.branch)}`);
+    h += at(59.28,222.02,`<b>Account Number:</b> ${esc(S.accno)}`);
+  }
+
+  // top-right: number / date / valid-until, due date or invoice ref
+  const heads = {quote:['Quote No.','Date','Valid Until'], invoice:['Invoice No.','Date','Due Date'], receipt:['Receipt No.','Date','Invoice Ref']}[T];
+  const P = planInfo();
+  const vals = [doc.number, fmtDate(doc.date), T==='receipt' ? doc.ref : (T==='invoice' && P && P.next ? fmtDate(P.next.due) : fmtDate(doc.dueDate))];
+  const bx = 343.4, cw = (211 - 2.8) / 3;
+  h += bar(bx,164.9,211);
+  [0,1,2].forEach(i=>{
+    const x = bx + i*(cw+1.4);
+    if(i>0) h += `<div class="vline" style="left:${x-1.4}pt;top:164.9pt;height:13.4pt"></div>`;
+    h += `<div class="cell c w" style="left:${x}pt;width:${cw}pt;top:165.82pt">${heads[i]}</div>`;
+    h += `<div class="cell c" style="left:${x}pt;width:${cw}pt;top:179.62pt">${esc(vals[i])}</div>`;
+  });
+  if(T==='invoice' && doc.ref) h += `<div class="cell c" style="left:${bx}pt;width:211pt;top:194.4pt"><b>Quote Ref:</b> ${esc(doc.ref)}</div>`;
+  if(T==='receipt' && t.total > 0 && t.balance <= 0.005){
+    h += `<div class="stamp" style="left:${bx+211/2}pt;top:206pt"><span>PAID IN FULL</span><small>${esc(niceDate(doc.date).toUpperCase())}</small></div>`;
+  }
+
+  // who it's for
+  h += bar(57.6,247.7,223.9,13.2);
+  h += at(59.28,249.62,{quote:'Quotation for:',invoice:'Invoice for:',receipt:'Received from:'}[T],'color:#fff;font-weight:700');
+  const rows = [['Name', doc.name]];
+  if(doc.student || doc.level) rows.push(['Student', [doc.student, doc.level].filter(Boolean).join(' · ')]);
+  if(T!=='receipt'){ rows.push(['Address', doc.address]); rows.push(['Email', doc.email]); }
+  rows.push(['Being Payment for', doc.forWhat]);
+  rows.push(['Tuition Period', periodText()]);
+  rows.forEach(([k,v],i)=>{ h += at(59.28, 263.42 + i*13.8, `<b>${k}:</b> ${esc(v)}`); });
+  const lastY = 263.42 + (rows.length-1)*13.8;
+
+  // subjects table
+  const cols = [57.6,116.6,282.3,343.4,405.3,471.6,554.4];
+  const TOP = lastY + 26.25, HEAD_H = 12.2, ROW_H = 14.9;
+  h += bar(57.6,TOP,496.8,HEAD_H);
+  ['Item','Description','Days','Sessions','Cost/ Session','Amount (MKW)'].forEach((txt,i)=>{
+    if(i>0) h += `<div class="vline" style="left:${cols[i]-0.7}pt;top:${TOP}pt;height:${HEAD_H}pt"></div>`;
+    h += `<div class="cell c w" style="left:${cols[i]}pt;width:${cols[i+1]-cols[i]}pt;top:${TOP+0.35}pt">${txt}</div>`;
+  });
+  let y = TOP + HEAD_H;
+  doc.items.forEach((it,i)=>{
+    const amt = num(it.sessions)*num(it.cost), ty = y + 2.8;
+    h += `<div class="gline" style="left:57.6pt;top:${y+ROW_H-0.6}pt;width:496.8pt;height:0.6pt"></div>`;
+    cols.forEach(cx=>{ h += `<div class="gline" style="left:${cx-0.3}pt;top:${y}pt;width:0.6pt;height:${ROW_H}pt"></div>`; });
+    h += `<div class="cell c" style="left:${cols[0]}pt;width:${cols[1]-cols[0]}pt;top:${ty}pt">${i+1}</div>`;
+    h += `<div class="cell c" style="left:${cols[1]}pt;width:${cols[2]-cols[1]}pt;top:${ty}pt">${esc(it.desc)}</div>`;
+    h += `<div class="cell c" style="left:${cols[2]}pt;width:${cols[3]-cols[2]}pt;top:${ty}pt">${esc(it.days)}</div>`;
+    h += `<div class="cell c" style="left:${cols[3]}pt;width:${cols[4]-cols[3]}pt;top:${ty}pt">${esc(it.sessions)}</div>`;
+    h += `<div class="cell r" style="left:${cols[4]}pt;width:${466.04-cols[4]}pt;top:${ty}pt">${money(num(it.cost))}</div>`;
+    h += `<div class="cell r" style="left:${cols[5]}pt;width:${549.82-cols[5]}pt;top:${ty}pt">${money(amt)}</div>`;
+    y += ROW_H;
+  });
+
+  // totals band
+  const band = [];
+  const hasDisc = t.discount > 0;
+  if(T==='receipt'){
+    band.push([hasDisc ? `Invoice Total (after ${[discountInner(), 'discount'].filter(Boolean).join(' ')})` : 'Invoice Total', money(t.total)]);
+    if(t.prevPaid) band.push(['Previously Paid', money(t.prevPaid)]);
+    band.push(['This Payment', money(t.received), true]);
+    band.push(['Balance Remaining', money(Math.max(0, t.balance))]);
+  } else {
+    if(hasDisc){ band.push(['Subtotal', money(t.subtotal)]); band.push([discountLabel(), '-' + money(t.discount)]); }
+    if(T==='quote') band.push(['Total', money(t.total), true]);
+    else { band.push(['Total', money(t.total)]); band.push(['Paid', t.paid ? money(t.paid) : '']); band.push(['Balance Due', money(t.balance), true]); }
+  }
+  const B = y + 0.1, bandH = band.length*13.8 - 1.1 + (band.some(r=>r[2]) ? 1.2 : 0);
+  h += bar(57.6,B,496.8,bandH);
+  h += `<div class="vline" style="left:${cols[5]-0.7}pt;top:${B}pt;height:${bandH}pt"></div>`;
+  let by = B + 0.1;
+  band.forEach(([label,value,big])=>{
+    const fs = big ? 'font-size:12pt;' : '';
+    h += `<div class="cell r w" style="left:120pt;width:${466.5-120}pt;top:${by}pt;font-style:italic;${fs}">${esc(label)}</div>`;
+    h += `<div class="cell r w" style="left:${cols[5]}pt;width:${549.7-cols[5]}pt;top:${by}pt;${fs}">${value}</div>`;
+    by += big ? 15 : 13.8;
+  });
+
+  // notes, then the enrolment list (quote, invoice) or signature lines (receipt)
+  const k = B + bandH + 16;
+  const bullet = txt => `<div class="li"><span>•</span><span>${txt}</span></div>`;
+  let n = '';
+  if(P && T!=='receipt'){
+    const st = T==='invoice';
+    n += `<div class="plan"><div class="plan-h"><b>Payment Plan</b> · 50% at the start, 50% half-way through the tuition period</div>
+      <div class="plan-t${st?' st':''}"><div class="ph">Instalment</div><div class="ph">Due by</div><div class="ph r">Amount (MKW)</div>${st?'<div class="ph">Status</div>':''}
+      ${P.rows.map(r=>`<div>${r.label}</div><div>${esc(wkDate(r.due))}</div><div class="r">${money(r.amt)}</div>${st?`<div class="${r.paid?'ok':P.next===r?'due':''}">${r.paid?'Paid':P.next===r?'Next due':'Due'}</div>`:''}`).join('')}</div></div>`;
+  }
+  if(T==='quote'){
+    n += `<div><b>Kindly Note</b></div>`;
+    if(P) n += bullet(`${doc.dueDate ? `This quote is valid until ${esc(fmtDate(doc.dueDate))}. To accept it` : 'To accept this quote'}, pay the <b>first instalment of MKW ${money(P.rows[0].amt)} by ${esc(fmtDate(P.rows[0].due))}</b> by bank transfer (details above) or by mobile money to ${esc(S.mobile)}, including the withdrawal fee. The second instalment of MKW ${money(P.rows[1].amt)} is due by ${esc(fmtDate(P.rows[1].due))}.`);
+    else n += bullet(`${doc.dueDate ? `This quote is valid until ${esc(fmtDate(doc.dueDate))}. To accept it` : 'To accept this quote'}, pay the total by bank transfer (details above) or by mobile money to ${esc(S.mobile)}, including the withdrawal fee.`);
+    n += bullet(`Please send your proof of payment (PoP) to ${esc(S.popphone)} or ${esc(S.email)}.`);
+    n += bullet('A receipt will be issued once the payment has been confirmed.');
+    if(!doc.noInstLine) n += bullet('Instalment plans are available on request.');
+  } else if(T==='invoice'){
+    n += `<div><b>Kindly Note</b></div>`;
+    if(P && P.next) n += bullet(nextLine(P, true));
+    else if(doc.dueDate) n += bullet(`<b>Payment of the balance is due by ${esc(fmtDate(doc.dueDate))}.</b>`);
+    n += bullet(`For online banking transactions, please send a proof of payment (PoP) receipt via ${esc(S.popphone)} or email it to ${esc(S.email)}.`);
+    n += bullet(`For mobile banking transactions, transfer the funds (including the withdrawal fee) to ${esc(S.mobile)}.`);
+    n += bullet('A receipt will be issued once the payment has been confirmed.');
+  } else {
+    n += `<div><b>Thank you</b></div>`;
+    n += bullet('Thank you for your payment. Please keep this receipt for your records.');
+    if(P && P.next && t.balance > 0.005) n += bullet(nextLine(P, true));
+    n += bullet(`For any questions about this receipt, call ${esc(S.popphone)} or email ${esc(S.email)}.`);
+  }
+  if(T==='receipt'){
+    n += `<div class="sig"><div><div class="ln">${esc(doc.receivedBy)}</div><b>Received by</b> (name)</div><div><div class="ln"></div><b>Signature</b> · for LHQ Learning Solutions</div></div>`;
+  } else {
+    const inc = includedList();
+    if(inc.length){
+      n += `<div class="inc-h"><b>Every LHQ Enrollment Includes:</b></div>`;
+      inc.forEach(x=>{ n += `<div class="inc2"><img src="arrow.png" alt="">${esc(x)}</div>`; });
+    }
+  }
+  h += `<div class="flow" style="left:59.28pt;top:${k-1}pt">${n}</div>`;
+
+  F('doc').innerHTML = h;
+}
+
+/* ================= editor ================= */
+const fieldMap = {f_number:'number', f_ref:'ref', f_name:'name', f_student:'student', f_address:'address', f_email:'email', f_phone:'phone',
+  f_for:'forWhat', f_paid:'paid', f_discValue:'discValue', f_discReason:'discReason', f_received:'received', f_prevPaid:'prevPaid',
+  f_payRef:'payRef', f_receivedBy:'receivedBy', f_school:'school', f_exam:'exam', f_where:'where', f_cardNote:'cardNote'};
+
+function setBtnText(btn, text, placeholder){
+  btn.classList.toggle('empty', !text);
+  btn.querySelector('span:not(.pb-dot)').textContent = text || placeholder;
+}
+function fillPlan(){
+  document.querySelectorAll('#planSeg button').forEach(b=>b.classList.toggle('on', b.dataset.p===(doc.plan||'')));
+  const P = planInfo();
+  F('planDates').hidden = !P; F('planHint').hidden = !P;
+  F('planRow').hidden = doc.type!=='invoice';
+  F('instLineRow').hidden = doc.type!=='quote'; F('f_instLine').checked = !doc.noInstLine;
+  if(!P) return;
+  setBtnText(F('btnPlan1'), wkDate(P.rows[0].due), 'Choose');
+  setBtnText(F('btnPlan2'), wkDate(P.rows[1].due), 'Choose');
+  F('planHint').textContent = `MKW ${money(P.rows[0].amt)} + MKW ${money(P.rows[1].amt)}. ${doc.plan2 ? '' : 'The 2nd date is half-way through the tuition period. '}Tap a date to change it.`;
+}
+function fillDates(){
+  setBtnText(F('btnDate'), wkDate(doc.date), 'Choose a date');
+  setBtnText(F('btnDue'), wkDate(doc.dueDate), 'No date');
+  const len = rangeLength(doc.periodStart, doc.periodEnd);
+  setBtnText(F('btnPeriod'), doc.periodStart ? rangeText(doc.periodStart, doc.periodEnd) + (len ? ' · ' + len : '') : doc.period, 'Choose start and end dates');
+  const diff = doc.date && doc.dueDate ? dayDiff(doc.date, doc.dueDate) : null;
+  F('dueChips').querySelectorAll('button').forEach(b=>b.classList.toggle('on', +b.dataset.days === diff));
+}
+function fillPickButtons(){
+  setBtnText(F('btnLevel'), doc.level, 'Choose');
+  setBtnText(F('btnMethod'), doc.method, 'Choose');
+}
+function fillForm(){
+  const T = doc.type;
+  for(const [id,key] of Object.entries(fieldMap)) F(id).value = doc[key] ?? '';
+  document.querySelectorAll('#typeSeg button').forEach(b=>b.classList.toggle('on', b.dataset.t===T));
+  document.querySelectorAll('#discSeg button').forEach(b=>b.classList.toggle('on', b.dataset.d===(doc.discType||'pct')));
+  F('numLabel').textContent = WORD[T] + ' number';
+  const C = T==='card';
+  F('dateLabel').textContent = T==='receipt' ? 'Date received' : C ? 'Date issued' : 'Date';
+  F('dueRow').hidden = T==='receipt' || C;
+  F('dueLabel').textContent = T==='quote' ? 'Valid until' : 'Due date';
+  F('refRow').hidden = T==='quote';
+  F('refLabel').textContent = T==='invoice' ? 'Quote reference' : C ? 'Made from (invoice or receipt)' : 'Invoice reference';
+  F('f_ref').placeholder = T==='invoice' ? 'e.g. Q-1038' : 'e.g. INV-0042';
+  F('addrRow').hidden = T==='receipt' || C;
+  ['nameRow','contactRow','forRow','waHint','itemsPanel'].forEach(id=>F(id).hidden = C);
+  F('cardPanel').hidden = !C; F('cardSubjPanel').hidden = !C;
+  F('paidRow').hidden = T!=='invoice';
+  F('payPanel').hidden = T!=='receipt';
+  F('incPanel').hidden = T==='receipt' || T==='card';
+  renderIncludes();
+  F('doc').hidden = C; F('cardDoc').hidden = !C;
+  F('btnSendTop').textContent = C ? 'Share card' : 'Send';
+  F('btnSendMob').lastChild.textContent = C ? 'Share' : 'Send';
+  F('btnPrint').hidden = C;
+  fillDates(); fillPickButtons(); fillPlan();
+  if(C){ fillCardFields(); renderCardEditor(); }
+  renderItems();
+  fitPreview();
+}
+
+const CHEVRON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>';
+const isCustom = it => !!(it.custom || (it.desc && !subjectList().includes(it.desc)));
+function subjectSelect(it, i){
+  const other = isCustom(it);
+  const label = other ? 'Other subject' : it.desc;
+  return `<button type="button" class="picker-btn${label?'':' empty'}" data-pick="${i}" aria-haspopup="listbox" aria-expanded="false" aria-label="Subject: ${esc(label||'not chosen')}">
+      <span class="pb-dot"></span><span class="pb-text">${esc(label || 'Choose a subject')}</span>${other?'<span class="pb-tag">TYPED</span>':''}${CHEVRON}</button>` +
+    (other ? `<input data-i="${i}" data-k="desc" value="${esc(it.desc)}" placeholder="Type the subject name" aria-label="Subject name">` : '');
+}
+
+function renderItems(){
+  F('itemsBody').innerHTML = doc.items.map((it,i)=>`
+    <div class="item">
+      <div class="f subj">${subjectSelect(it,i)}</div>
+      <div class="f"><small>Days</small><input data-i="${i}" data-k="days" value="${esc(it.days)}" inputmode="numeric" aria-label="Days"></div>
+      <div class="f"><small>Sessions</small><input data-i="${i}" data-k="sessions" value="${esc(it.sessions)}" inputmode="numeric" aria-label="Sessions"></div>
+      <div class="f"><small>Cost/session</small><input data-i="${i}" data-k="cost" value="${esc(it.cost)}" inputmode="decimal" aria-label="Cost per session"></div>
+      <div class="amt" id="amt${i}"></div>
+      <button class="small danger rm" data-rm="${i}" title="Remove subject" aria-label="Remove subject">✕</button>
+    </div>`).join('');
+  update();
+}
+
+function update(){
+  const t = totals(), T = doc.type;
+  doc.items.forEach((it,i)=>{ const c=F('amt'+i); if(c) c.textContent = 'MKW ' + money(num(it.sessions)*num(it.cost)); });
+  const rows = [];
+  if(T==='receipt'){
+    rows.push(['Invoice total', 'MKW ' + money(t.total)]);
+    if(t.discount) rows.push([discountLabel() + ' included', '', 'dr']);
+    rows.push(['Paid before this', 'MKW ' + money(t.prevPaid)]);
+    rows.push(['This payment', 'MKW ' + money(t.received)]);
+    rows.push(['Balance remaining', 'MKW ' + money(Math.max(0, t.balance)), 'big']);
+  } else {
+    if(t.discount){ rows.push(['Subtotal', 'MKW ' + money(t.subtotal)]); rows.push([discountLabel(), '-MKW ' + money(t.discount), 'dr']); }
+    if(T==='quote') rows.push(['Total', 'MKW ' + money(t.total), 'big']);
+    else { rows.push(['Total', 'MKW ' + money(t.total)]); rows.push(['Paid', 'MKW ' + money(t.paid)]); rows.push(['Balance due', 'MKW ' + money(t.balance), 'big']); }
+  }
+  const PP = planInfo();
+  if(PP) PP.rows.forEach(r=>rows.push([`${r.short} · due ${niceDate(r.due)}${r.paid?' · paid':''}`, 'MKW ' + money(r.amt), 'dr']));
+  F('sums').innerHTML = rows.map(([a,b,c])=>`<div class="row ${c||''}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('');
+  renderDoc();
+  if(doc.plan) fillPlan();
+  if(doc.type==='card') fitPreview();
+  store.set('lhq_draft', doc);
+  pdfCache = null;
+}
+
+F('itemsBody').addEventListener('input', e=>{
+  const i = e.target.dataset.i, k = e.target.dataset.k;
+  if(i===undefined || k==='subjectSel') return;
+  doc.items[i][k] = e.target.value; update();
+});
+F('itemsBody').addEventListener('click', e=>{
+  const b = e.target.closest('[data-rm]'); if(!b) return;
+  doc.items.splice(+b.dataset.rm,1); renderItems();
+});
+/* ---------- subject picker ---------- */
+const pk = {i:null, field:null, btn:null, opts:[], active:0};
+const isSheet = () => window.matchMedia('(max-width:640px)').matches;
+const CHECK = '<svg class="ck" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg>';
+const PENCIL = '<span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></span>';
+const PLUS = '<span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></span>';
+
+function pickCtx(){
+  if(pk.field && pk.field.startsWith('cs:')){
+    const c = cardFieldCfg(pk.field);
+    return { list:c.list(), cur:c.get()||'', other:false, title:c.title, noun:c.noun, allowOther:false, clear:c.clear, noUse:pk.field.endsWith(':list') };
+  }
+  if(pk.field){
+    const list = pk.field==='level' ? levelList() : methodList(), cur = doc[pk.field] || '';
+    return { list, cur, other:false, title: pk.field==='level' ? 'Year & level' : 'Payment method',
+      noun: pk.field==='level' ? 'level' : 'method', allowOther:false };
+  }
+  const it = doc.items[pk.i], list = subjectList(), other = isCustom(it);
+  return { list, cur: other ? '' : it.desc, other, title:'Choose a subject', noun:'subject', allowOther:true };
+}
+function buildPickList(){
+  const q = F('pkSearch').value.trim(), ql = q.toLowerCase();
+  const c = pickCtx();
+  const matches = c.list.filter(s=>s.toLowerCase().includes(ql));
+  pk.opts = matches.map(s=>({kind:'subj', value:s, selected: c.cur===s}));
+  const exact = c.list.some(s=>s.toLowerCase()===ql);
+  if(q && !exact && !c.noUse) pk.opts.push({kind:'use', value:q});
+  if(!q && c.clear) pk.opts.push({kind:'clear', value:'', selected:!c.cur});
+  if(!q && c.allowOther) pk.opts.push({kind:'other', selected:c.other});
+  pk.active = q ? 0 : Math.max(0, pk.opts.findIndex(o=>o.selected));
+  let html = '', sepDone = false;
+  if(q && !matches.length) html += `<li class="pk-empty" role="presentation">“${esc(q)}” isn't on your ${c.noun} list.</li>`;
+  pk.opts.forEach((o,n)=>{
+    if(o.kind!=='subj' && !sepDone && matches.length){ html += '<li class="pk-sep" role="presentation"></li>'; sepDone = true; }
+    const attrs = `class="pk-opt${o.kind!=='subj'?' pk-special':''}${n===pk.active?' active':''}" role="option" id="pko${n}" data-n="${n}" aria-selected="${!!o.selected}"`;
+    if(o.kind==='subj') html += `<li ${attrs}><span>${esc(o.value)}</span>${CHECK}</li>`;
+    else if(o.kind==='use') html += `<li ${attrs}>${PLUS}<span>Use “${esc(o.value)}”<small>${c.clear!==undefined ? 'Typed in, not added to your list' : `For this ${WORD[doc.type].toLowerCase()} only`}</small></span></li>`;
+    else if(o.kind==='clear') html += `<li ${attrs}><span class="ic">–</span><span>${esc(c.clear)}</span>${CHECK}</li>`;
+    else html += `<li ${attrs}>${PENCIL}<span>Other subject<small>Type in a subject that isn't listed</small></span>${CHECK}</li>`;
+  });
+  F('pkList').innerHTML = html;
+  F('pkSearch').setAttribute('aria-activedescendant', pk.opts.length ? 'pko'+pk.active : '');
+}
+function setActive(n){
+  if(!pk.opts.length) return;
+  pk.active = (n + pk.opts.length) % pk.opts.length;
+  F('pkList').querySelectorAll('.pk-opt').forEach(el=>el.classList.toggle('active', +el.dataset.n===pk.active));
+  const el = F('pko'+pk.active); if(el) el.scrollIntoView({block:'nearest'});
+  F('pkSearch').setAttribute('aria-activedescendant','pko'+pk.active);
+}
+function placePop(p, btn, minW){
+  if(isSheet()){ p.removeAttribute('style'); return; }
+  const r = btn.getBoundingClientRect();
+  const w = Math.max(r.width, minW), gap = 6, margin = 12;
+  const below = innerHeight - r.bottom - margin, above = r.top - margin - 70; // 70 ≈ sticky top bar
+  const openUp = below < 260 && above > below;
+  const maxH = Math.min(minW > 300 ? 520 : 360, openUp ? above : below);
+  p.style.width = w + 'px';
+  p.style.left = Math.max(margin, Math.min(r.left, innerWidth - w - margin)) + 'px';
+  p.style.maxHeight = Math.max(180, maxH) + 'px';
+  if(openUp){ p.style.top = 'auto'; p.style.bottom = (innerHeight - r.top + gap) + 'px'; }
+  else { p.style.bottom = 'auto'; p.style.top = (r.bottom + gap) + 'px'; }
+}
+function placePicker(){ if(pk.btn) placePop(F('picker'), pk.btn, 260); }
+function openPicker(btn){
+  if(pk.btn===btn && !F('picker').hidden){ closePicker(true); return; }
+  closePicker(false); closeCal(false);
+  pk.field = btn.dataset.pickfield || null;
+  pk.i = pk.field ? null : +btn.dataset.pick; pk.btn = btn;
+  btn.setAttribute('aria-expanded','true');
+  F('pkSearch').value = '';
+  const c = pickCtx();
+  F('pkTitle').textContent = c.title;
+  F('pkSearch').placeholder = pk.field ? 'Search or type your own' : 'Search or type a subject';
+  buildPickList();
+  F('picker').hidden = false;
+  F('pickBackdrop').hidden = !isSheet();
+  placePicker();
+  if(!isSheet()) F('pkSearch').focus();
+  const sel = F('pkList').querySelector('[aria-selected="true"]'); if(sel) sel.scrollIntoView({block:'center'});
+}
+function closePicker(refocus){
+  if(F('picker').hidden) return;
+  F('picker').hidden = true; F('pickBackdrop').hidden = true;
+  if(pk.btn){ pk.btn.setAttribute('aria-expanded','false'); if(refocus) pk.btn.focus(); }
+  pk.btn = null; pk.i = null; pk.field = null;
+}
+function choosePick(n){
+  const o = pk.opts[n]; if(!o) return;
+  if(pk.field && pk.field.startsWith('cs:')){
+    const c = cardFieldCfg(pk.field);
+    c.set(o.value || ''); closePicker(false); c.after();
+    return;
+  }
+  if(pk.field){
+    const key = pk.field, btn = pk.btn;
+    doc[key] = o.value;
+    if(key==='level' && doc.type==='card') (doc.subjects||[]).forEach(s=>{ if(!cardPicked(s) && s.mode!=='full') s.list = cardGuessList(doc.level, s.name); });
+    closePicker(false); fillPickButtons(); update();
+    if(doc.type==='card') renderCardEditor();
+    if(!isSheet()) btn.focus();
+    return;
+  }
+  const i = pk.i, it = doc.items[i];
+  if(o.kind==='subj'){ it.custom = false; it.desc = o.value; }
+  else if(o.kind==='use'){ it.custom = true; it.desc = o.value; }
+  else { it.custom = true; if(subjectList().includes(it.desc)) it.desc = ''; }
+  closePicker(false);
+  renderItems();
+  if(o.kind==='other'){ const inp = document.querySelector(`input[data-i="${i}"][data-k="desc"]`); if(inp) inp.focus(); }
+  else { const b = document.querySelector(`[data-pick="${i}"]`); if(b && !isSheet()) b.focus(); }
+}
+F('itemsBody').addEventListener('click', e=>{ const b = e.target.closest('[data-pick]'); if(b) openPicker(b); });
+F('itemsBody').addEventListener('keydown', e=>{
+  const b = e.target.closest('[data-pick]');
+  if(b && (e.key==='ArrowDown' || e.key==='ArrowUp')){ e.preventDefault(); openPicker(b); }
+});
+F('pkSearch').addEventListener('input', buildPickList);
+F('pkSearch').addEventListener('keydown', e=>{
+  if(e.key==='ArrowDown'){ e.preventDefault(); setActive(pk.active+1); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); setActive(pk.active-1); }
+  else if(e.key==='Enter'){ e.preventDefault(); choosePick(pk.active); }
+  else if(e.key==='Escape'){ e.preventDefault(); closePicker(true); }
+  else if(e.key==='Tab'){ closePicker(false); }
+});
+F('pkList').addEventListener('mousedown', e=>e.preventDefault());
+F('pkList').addEventListener('click', e=>{ const li = e.target.closest('.pk-opt'); if(li) choosePick(+li.dataset.n); });
+F('pkList').addEventListener('mousemove', e=>{ const li = e.target.closest('.pk-opt'); if(li && +li.dataset.n!==pk.active) setActive(+li.dataset.n); });
+F('pkClose').onclick = ()=>closePicker(false);
+F('pickBackdrop').onclick = ()=>closePicker(false);
+document.addEventListener('pointerdown', e=>{
+  if(F('picker').hidden) return;
+  if(e.target.closest('#picker') || e.target.closest('[data-pick]') || e.target.closest('[data-pickfield]')) return;
+  closePicker(false);
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !F('picker').hidden) closePicker(true); });
+window.addEventListener('resize', ()=>{ if(!F('picker').hidden) placePicker(); });
+window.addEventListener('scroll', e=>{ if(!F('picker').hidden && !isSheet() && !(e.target.closest && e.target.closest('#picker'))) placePicker(); }, true);
+
+F('f_instLine').addEventListener('change', e=>{ doc.noInstLine = !e.target.checked; update(); });
+document.querySelectorAll('#planSeg button').forEach(b=>b.addEventListener('click', ()=>{ doc.plan = b.dataset.p; fillPlan(); update(); }));
+F('incChips').addEventListener('click', e=>{
+  const b = e.target.closest('[data-inc]'); if(!b) return;
+  const x = b.dataset.inc, off = (doc.incOff || []).slice();
+  doc.incOff = off.includes(x) ? off.filter(y=>y!==x) : off.concat(x);
+  renderIncludes(); update();
+});
+F('btnAddItem').onclick = ()=>{ doc.items.push({desc:'',days:'5',sessions:'5',cost:settings.rate}); renderItems(); };
+
+for(const [id,key] of Object.entries(fieldMap)) F(id).addEventListener('input', e=>{ doc[key] = e.target.value; update(); });
+document.querySelectorAll('[data-pickfield]').forEach(b=>b.addEventListener('click', ()=>openPicker(b)));
+
+/* Switching type: a saved document stays as it is and a new linked one is made;
+   an unsaved draft simply changes type and takes the next number in that series. */
+function switchType(type){
+  if(type===doc.type) return;
+  const from = doc;
+  if(from.id){
+    doc = convertDoc(from, type);
+    toast(`${WORD[type]} ${doc.number} started from ${WORD[from.type].toLowerCase()} ${from.number}. Save to keep it.`);
+  } else {
+    const t = totals(from);
+    doc.type = type; doc.number = nextNumber(type); doc.dueDate = defaultDue(type, doc.date || todayISO());
+    if(type==='receipt' && !num(doc.received)) doc.received = String(Math.max(0, t.balance));
+    if(type==='card' && !(doc.subjects||[]).length) doc.subjects = cardSubjectsFromItems(doc.items, doc.level);
+  }
+  fillForm();
+}
+document.querySelectorAll('#typeSeg button').forEach(b=>b.addEventListener('click',()=>switchType(b.dataset.t)));
+document.querySelectorAll('#discSeg button').forEach(b=>b.addEventListener('click',()=>{
+  doc.discType = b.dataset.d;
+  document.querySelectorAll('#discSeg button').forEach(x=>x.classList.toggle('on', x===b));
+  update();
+}));
+F('dueChips').addEventListener('click', e=>{
+  const b = e.target.closest('[data-days]'); if(!b) return;
+  doc.dueDate = addDays(doc.date || todayISO(), +b.dataset.days); fillDates(); update();
+});
+
+/* ---------- calendar (single date or start–finish range) ---------- */
+const cal = {field:null, btn:null, view:null, picking:'start', start:'', end:''};
+function openCal(btn){
+  if(cal.btn===btn && !F('cal').hidden){ closeCal(true); return; }
+  closePicker(false); closeCal(false);
+  cal.field = btn.dataset.cal; cal.btn = btn;
+  if(cal.field==='period'){ cal.start = doc.periodStart; cal.end = doc.periodEnd; cal.picking = cal.start && !cal.end ? 'end' : 'start'; }
+  else if(cal.field==='plan1' || cal.field==='plan2'){ const P = planInfo(); cal.start = P ? P.rows[cal.field==='plan1'?0:1].due : ''; cal.end = ''; }
+  else { cal.start = cal.field==='date' ? doc.date : doc.dueDate; cal.end = ''; }
+  const p = parseISO(cal.start || (cal.field==='due' && doc.date) || todayISO());
+  cal.view = new Date(p.getFullYear(), p.getMonth(), 1);
+  F('calTitle').textContent = cal.field==='plan1' ? '1st instalment due by' : cal.field==='plan2' ? '2nd instalment due by' : cal.field==='period' ? 'Tuition period' : cal.field==='date' ? (doc.type==='receipt' ? 'Date received' : 'Date') : (doc.type==='quote' ? 'Valid until' : 'Due date');
+  F('cal').setAttribute('aria-label', F('calTitle').textContent);
+  F('calRange').hidden = cal.field!=='period';
+  F('calClear').hidden = cal.field==='date';
+  F('calDone').hidden = cal.field!=='period';
+  renderCal();
+  btn.setAttribute('aria-expanded','true');
+  F('cal').hidden = false; F('calBackdrop').hidden = !isSheet();
+  placePop(F('cal'), btn, 320);
+}
+function closeCal(refocus){
+  if(F('cal').hidden) return;
+  F('cal').hidden = true; F('calBackdrop').hidden = true;
+  if(cal.btn){ cal.btn.setAttribute('aria-expanded','false'); if(refocus) cal.btn.focus(); }
+  cal.btn = null; cal.field = null;
+}
+function renderCal(){
+  const v = cal.view, y = v.getFullYear(), m = v.getMonth();
+  F('calMonth').textContent = `${MONTH[m]} ${y}`;
+  const lead = (v.getDay() + 6) % 7, days = new Date(y, m+1, 0).getDate(), today = todayISO();
+  const range = cal.field==='period', a = cal.start, b = cal.end;
+  let g = ['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>`<div class="wd" aria-hidden="true">${d}</div>`).join('');
+  for(let i=0;i<lead;i++) g += '<div class="cw"></div>';
+  for(let d=1; d<=days; d++){
+    const iso = isoOf(new Date(y, m, d));
+    const isA = iso===a, isB = range && iso===b, inside = range && a && b && iso>a && iso<b;
+    let band = '';
+    if(range && a && b && a!==b){ if(isA) band = 'bs'; else if(isB) band = 'be'; else if(inside) band = 'band'; }
+    const cls = ['cd', iso===today?'today':'', (isA||isB)?'sel':'', inside?'inr':''].filter(Boolean).join(' ');
+    g += `<div class="cw ${band}"><button type="button" class="${cls}" data-iso="${iso}" aria-pressed="${isA||isB}" aria-label="${wkDate(iso)}">${d}</button></div>`;
+  }
+  F('calGrid').innerHTML = g;
+  if(range){
+    F('calStartTxt').textContent = a ? wkDate(a) : 'Choose';
+    F('calEndTxt').textContent = b ? wkDate(b) : 'Choose';
+    F('calStartBtn').classList.toggle('active', cal.picking==='start' && !(a && b));
+    F('calEndBtn').classList.toggle('active', cal.picking==='end');
+    F('calInfo').textContent = a && b ? `${rangeLength(a,b)} · ${rangeText(a,b)}` : a ? 'Now tap the last day' : 'Tap the first day';
+  } else F('calInfo').textContent = '';
+}
+F('calGrid').addEventListener('click', e=>{
+  const b = e.target.closest('[data-iso]'); if(!b) return;
+  const iso = b.dataset.iso;
+  if(cal.field==='period'){
+    if(cal.picking==='start' || !cal.start || iso < cal.start){ cal.start = iso; cal.end = ''; cal.picking = 'end'; }
+    else { cal.end = iso; cal.picking = 'start'; }
+    doc.periodStart = cal.start; doc.periodEnd = cal.end; if(cal.start) doc.period = '';
+    renderCal(); fillDates(); update();
+    return;
+  }
+  if(cal.field==='date'){
+    const shift = doc.date && doc.dueDate ? dayDiff(doc.date, doc.dueDate) : null;
+    doc.date = iso; if(shift!==null) doc.dueDate = addDays(iso, shift);   // keep "valid for 30 days" when the date moves
+  } else if(cal.field==='plan1' || cal.field==='plan2') doc[cal.field] = iso;
+  else doc.dueDate = iso;
+  fillDates(); fillPlan(); update(); closeCal(true);
+});
+F('calPrev').onclick = ()=>{ cal.view = new Date(cal.view.getFullYear(), cal.view.getMonth()-1, 1); renderCal(); };
+F('calNext').onclick = ()=>{ cal.view = new Date(cal.view.getFullYear(), cal.view.getMonth()+1, 1); renderCal(); };
+F('calStartBtn').onclick = ()=>{ cal.picking = 'start'; renderCal(); };
+F('calEndBtn').onclick = ()=>{ if(cal.start){ cal.picking = 'end'; renderCal(); } };
+F('calClear').onclick = ()=>{
+  if(cal.field==='period'){ cal.start = cal.end = ''; cal.picking = 'start'; doc.periodStart = doc.periodEnd = ''; doc.period = ''; renderCal(); }
+  else if(cal.field==='plan1' || cal.field==='plan2'){ doc[cal.field] = ''; fillPlan(); closeCal(true); }
+  else { doc.dueDate = ''; closeCal(true); }
+  fillDates(); update();
+};
+F('calDone').onclick = ()=>closeCal(true);
+F('calClose').onclick = ()=>closeCal(false);
+F('calBackdrop').onclick = ()=>closeCal(false);
+document.querySelectorAll('[data-cal]').forEach(b=>b.addEventListener('click', ()=>openCal(b)));
+document.addEventListener('pointerdown', e=>{
+  if(F('cal').hidden || e.target.closest('#cal') || e.target.closest('[data-cal]')) return;
+  closeCal(false);
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !F('cal').hidden) closeCal(true); });
+window.addEventListener('resize', ()=>{ if(!F('cal').hidden && cal.btn) placePop(F('cal'), cal.btn, 320); });
+window.addEventListener('scroll', e=>{ if(!F('cal').hidden && cal.btn && !isSheet() && !(e.target.closest && e.target.closest('#cal'))) placePop(F('cal'), cal.btn, 320); }, true);
+
+/* ================= numbering settings ================= */
+const fmtNum = (type, n) => PREFIX[type] + '-' + String(n).padStart(4,'0');
+function fillNumbering(){
+  TYPES.forEach(type=>{
+    const next = (counters()[type]||0) + 1;
+    F('n_'+type).value = next;
+    const note = F('np_'+type); note.className = ''; note.textContent = fmtNum(type, next);
+  });
+}
+function setNextNumber(type, raw){
+  const want = parseInt(String(raw).replace(/\D/g,''), 10);
+  const note = F('np_'+type);
+  if(!want || want < 1){ fillNumbering(); return; }
+  const used = usedMax(type);
+  const before = nextNumber(type);
+  const c = store.get('lhq_counters', {});
+  c[type] = Math.max(want - 1, used);
+  store.set('lhq_counters', c);
+  // an unsaved draft that still has the old automatic number takes the new one
+  if(!doc.id && doc.type===type && doc.number===before){ doc.number = nextNumber(type); F('f_number').value = doc.number; update(); }
+  fillNumbering();
+  if(want - 1 < used){
+    note.className = 'warn';
+    note.textContent = `${fmtNum(type, used)} is already saved, so the next is ${fmtNum(type, used + 1)}`;
+  } else toast(`Next ${WORD[type].toLowerCase()} will be ${fmtNum(type, want)}`);
+}
+TYPES.forEach(type=>{
+  F('n_'+type).addEventListener('change', e=>setNextNumber(type, e.target.value));
+  F('n_'+type).addEventListener('keydown', e=>{ if(e.key==='Enter') e.target.blur(); });
+});
+F('numSetup').addEventListener('toggle', ()=>{ if(F('numSetup').open) fillNumbering(); });
+
+/* ================= settings & templates ================= */
+const settingKeys = ['email','phone','bank','accname','branch','accno','popphone','mobile','rate','validDays','dueDays','graceDays','subjects','levels','methods','includes','tutors','grades','gradeBasis','sessionLengths'];
+function fillSettings(){ settingKeys.forEach(k=>F('s_'+k).value = settings[k]); }
+settingKeys.forEach(k=>F('s_'+k).addEventListener('input',e=>{
+  settings[k]=e.target.value; store.set('lhq_settings',settings);
+  if(k==='subjects') renderItems(); else { fillPickButtons(); update(); }
+  if(k==='includes') renderIncludes();
+  if(doc.type==='card') renderCardEditor();
+}));
+F('btnResetSettings').onclick = ()=>{ settings = Object.assign({},DEFAULT_SETTINGS); store.set('lhq_settings',settings); fillSettings(); renderItems(); toast('Company details restored'); };
+
+const tplKeys = ['emailSubject','emailBody','waBody','receiptEmailBody','receiptWaBody'];
+function fillTemplates(){ tplKeys.forEach(k=>F('t_'+k).value = templates[k]); }
+tplKeys.forEach(k=>F('t_'+k).addEventListener('input',e=>{ templates[k]=e.target.value; store.set('lhq_templates',templates); }));
+F('btnResetTemplates').onclick = ()=>{ templates = Object.assign({},DEFAULT_TEMPLATES); store.set('lhq_templates',templates); fillTemplates(); toast('Default messages restored'); };
+
+function summaryText(){
+  const t = totals(), T = doc.type, out = [];
+  if(t.discount){ out.push(`Subtotal: MKW ${money(t.subtotal)}`); out.push(`${discountLabel()}: -MKW ${money(t.discount)}`); }
+  if(T==='quote'){ out.push(`Total: MKW ${money(t.total)}`); if(doc.dueDate) out.push(`This quote is valid until ${niceDate(doc.dueDate)}.`); }
+  else if(T==='invoice'){ out.push(`Total: MKW ${money(t.total)}`); if(t.paid) out.push(`Paid: MKW ${money(t.paid)}`); out.push(`Balance due: MKW ${money(t.balance)}${doc.dueDate && !planInfo()?` (due by ${niceDate(doc.dueDate)})`:''}`); }
+  else { out.push(`Invoice total: MKW ${money(t.total)}`); out.push(`This payment: MKW ${money(t.received)}`); out.push(`Balance remaining: MKW ${money(Math.max(0,t.balance))}`); }
+  const P = planInfo();
+  if(P){
+    if(T==='invoice'){ P.rows.forEach(r=>out.push(`${r.label}: MKW ${money(r.amt)}, due by ${niceDate(r.due)}${r.paid?' (paid)':''}`)); if(graceLine(P)) out.push(graceLine(P)); }
+    if(T==='receipt' && P.next && t.balance > 0.005) out.push(nextLine(P, false));
+  }
+  return out.join('\n');
+}
+function fillTemplate(tpl){
+  const t = totals(), S = settings, T = doc.type;
+  const subjects = doc.items.filter(it=>it.desc).map(it=>`• ${it.desc}: ${it.sessions} sessions × MKW ${money(num(it.cost))} = MKW ${money(num(it.sessions)*num(it.cost))}`).join('\n');
+  const vals = { name: doc.name || 'Parent/Guardian', student: doc.student, level: doc.level,
+    type: WORD[T].toLowerCase(), Type: WORD[T], number: doc.number, ref: doc.ref,
+    refline: doc.ref ? ` for invoice ${doc.ref}` : '',
+    date: niceDate(doc.date), due: niceDate(doc.dueDate), for: doc.forWhat, period: periodText() || 'the agreed tuition period',
+    includesline: includedList().length ? `Every LHQ enrolment includes ${includedList().map(x=>x.replace('Assesments','Assessments')).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '',
+    subjects, summary: summaryText(), subtotal: money(t.subtotal), discount: money(t.discount),
+    total: money(t.total), paid: money(t.paid), balance: money(Math.max(0, t.balance)),
+    received: money(t.received), prevpaid: money(t.prevPaid), method: doc.method,
+    bank:S.bank, accname:S.accname, branch:S.branch, accno:S.accno, mobile:S.mobile, popphone:S.popphone, email:S.email, phone:S.phone };
+  return tpl.replace(/\{(\w+)\}/g, (m,k)=> k in vals ? (vals[k] ?? '') : m);
+}
+
+/* ================= saved documents ================= */
+function saveDoc(silent){
+  if(!doc.id) doc.id = Date.now().toString(36);
+  const t = totals();
+  const rec = JSON.parse(JSON.stringify(doc)); rec.total = t.total; rec.receivedAmt = t.received; rec.savedAt = Date.now();
+  const i = saved.findIndex(s=>s.id===doc.id);
+  if(i>=0) saved[i]=rec; else saved.unshift(rec);
+  const invNote = doc.type==='receipt' ? syncInvoicePaid(doc.ref) : '';
+  store.set('lhq_saved', saved);
+  bumpCounter(doc.type, doc.number);
+  fillNumbering();
+  store.set('lhq_draft', doc);
+  renderSaved(); if(!silent) toast(`${WORD[doc.type]} ${doc.number} saved${invNote}`);
+}
+/* A saved receipt brings its invoice's "Amount already paid" up to date */
+function syncInvoicePaid(ref){
+  if(!ref) return '';
+  const inv = saved.find(s=>(s.type||'quote')==='invoice' && String(s.number).toUpperCase()===String(ref).trim().toUpperCase());
+  if(!inv) return '';
+  const paid = saved.filter(s=>s.type==='receipt' && String(s.ref||'').trim().toUpperCase()===String(inv.number).toUpperCase())
+    .reduce((m,s)=>Math.max(m, num(s.prevPaid) + num(s.received)), 0);
+  if(paid <= num(inv.paid)) return '';
+  inv.paid = String(Math.round(paid*100)/100);
+  return `. Invoice ${inv.number} now shows MKW ${money(paid)} paid`;
+}
+const shortDate = t => new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});
+const TAG = {quote:['QUO',''], invoice:['INV','inv'], receipt:['RCT','rct'], card:['TC','tc']};
+function renderSaved(){
+  const L = F('savedList');
+  if(!saved.length){ L.innerHTML = '<li class="empty">Nothing saved yet. Saved quotes, invoices, receipts and tuition cards stay on this device.</li>'; return; }
+  L.innerHTML = saved.map(s=>{
+    const type = s.type || 'quote', [tag, cls] = TAG[type];
+    const amount = type==='card' ? esc((s.subjects||[]).map(x=>x.name).filter(Boolean).join(', ') || 'Tuition card')
+      : type==='receipt' ? `Received MKW ${money(s.receivedAmt||0)}` : `MKW ${money(s.total||0)}`;
+    const next = type==='quote' ? 'invoice' : type==='invoice' ? 'receipt' : null;
+    const toCard = type==='invoice' || type==='receipt';
+    return `
+    <li>
+      <span class="tag ${cls}">${esc(s.number || tag)}</span>
+      <div class="meta"><b>${esc(s.student || s.name || '(no name)')}</b><small>${esc(fmtDate(s.date))} · ${amount}${invoiceFlag(s)}${s.sentAt?`<span class="sent" title="Emailed to ${esc(s.sentTo||'')}">✓ Emailed ${shortDate(s.sentAt)}</span>`:''}${s.waSentAt?`<span class="sent" title="Sent on WhatsApp to ${esc(s.waSentTo||'')}">✓ WhatsApp ${shortDate(s.waSentAt)}</span>`:''}</small></div>
+      <button class="small" data-open="${s.id}">Open</button>
+      ${next?`<button class="small" data-conv="${next}" data-src="${s.id}" title="Make a ${next} from this ${type}">→ ${WORD[next]}</button>`:''}
+      ${toCard?`<button class="small" data-conv="card" data-src="${s.id}" title="Make a tuition card from this ${type}">→ Card</button>`:''}
+      <button class="small danger" data-del="${s.id}" title="Delete" aria-label="Delete ${esc(s.number||'')}">✕</button>
+    </li>`;
+  }).join('');
+}
+F('savedList').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.open){
+    const s = saved.find(x=>x.id===b.dataset.open); doc = normalize(JSON.parse(JSON.stringify(s)));
+    fillForm(); setView('edit'); window.scrollTo({top:0,behavior:'smooth'}); toast(`Opened ${WORD[doc.type].toLowerCase()} ${s.number}`);
+  }
+  if(b.dataset.conv){
+    const s = saved.find(x=>x.id===b.dataset.src); doc = convertDoc(s, b.dataset.conv);
+    fillForm(); setView('edit'); window.scrollTo({top:0,behavior:'smooth'});
+    toast(`${WORD[doc.type]} ${doc.number} started from ${s.number}. Check it, then Save.`);
+  }
+  if(b.dataset.del){ if(!confirm('Delete this saved document?')) return; saved=saved.filter(x=>x.id!==b.dataset.del); store.set('lhq_saved',saved); renderSaved(); }
+});
+F('btnNew').onclick = ()=>{ closePicker(false); closeCal(false); doc = blankDoc('quote'); fillForm(); setView('edit'); window.scrollTo({top:0,behavior:'smooth'}); toast(`New quote ${doc.number} started`); };
+F('btnSave').onclick = ()=>saveDoc();
+
+/* ================= PDF ================= */
+let pdfCache = null; // {key, blob}
+function fileName(){
+  const word = WORD[doc.type];
+  const nm = (doc.name||'Client').replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i,'').trim();
+  const [y,m,d] = (doc.date||todayISO()).split('-');
+  return `LHQ LS_Tutoring ${word}_ ${nm}_${doc.number}_${d}${m}${y.slice(2)}.pdf`.replace(/[\\/:*?"<>|]/g,'');
+}
+async function makePdfBlob(){
+  const key = JSON.stringify([doc,settings]);
+  if(pdfCache && pdfCache.key===key) return pdfCache.blob;
+  const stage = F('pdfStage');
+  stage.innerHTML = `<div class="doc">${F('doc').innerHTML}</div>`;
+  const el = stage.firstChild;
+  if(document.fonts && document.fonts.ready) await document.fonts.ready;
+  await Promise.all([...el.querySelectorAll('img')].map(img=>img.complete?0:new Promise(r=>{img.onload=img.onerror=r;})));
+  const blob = await html2pdf().set({
+    margin:0, image:{type:'jpeg',quality:0.96},
+    html2canvas:{scale:3,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0,x:0,y:0,width:816,height:1056,windowWidth:816,windowHeight:1056},
+    jsPDF:{unit:'pt',format:'letter',orientation:'portrait'}
+  }).from(el).outputPdf('blob');
+  stage.innerHTML = '';
+  pdfCache = {key, blob};
+  return blob;
+}
+function triggerDownload(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 30000);
+}
+async function downloadPDF(btn){
+  if(doc.type==='card'){ saveDoc(true); if(btn) btn.disabled = true; toast('Preparing PDF…');
+    try{ triggerDownload(await cardPdf(null), cardFileName(null,'pdf')); toast('PDF downloaded'); }
+    catch(err){ console.error(err); toast('Couldn\'t make the PDF. Check your connection and try again.'); }
+    finally{ if(btn) btn.disabled = false; }
+    return; }
+  saveDoc(true);
+  if(btn) btn.disabled = true; toast('Preparing PDF…');
+  try{ triggerDownload(await makePdfBlob(), fileName()); toast('PDF downloaded'); }
+  catch(err){ toast('Couldn\'t make the PDF. Check your connection and try again.'); console.error(err); }
+  finally{ if(btn) btn.disabled = false; }
+}
+F('btnPdfTop').onclick = e=>downloadPDF(e.currentTarget);
+F('btnPdfMob').onclick = e=>downloadPDF(e.currentTarget);
+F('btnPrint').onclick = ()=>window.print();
+window.addEventListener('beforeprint',()=>{ document.title = fileName().replace(/\.pdf$/,''); });
+window.addEventListener('afterprint',()=>{ document.title = 'LHQ Quotes & Invoices'; });
+
+/* ================= send (email / WhatsApp) ================= */
+let channel = 'email';
+function waNumber(raw){
+  let d = String(raw||'').replace(/\D/g,'');
+  if(d.startsWith('00')) d = d.slice(2);
+  if(d.startsWith('0')) d = '265' + d.slice(1);          // local Malawi number → international
+  else if(d.length===9) d = '265' + d;                    // 991234567 → 265991234567
+  return d;
+}
+function setChannel(c){
+  channel = c;
+  document.querySelectorAll('#chanSeg button').forEach(b=>b.classList.toggle('on', b.dataset.c===c));
+  F('emailFields').hidden = c!=='email';
+  F('waFields').hidden = c!=='wa';
+  const R = doc.type==='receipt';
+  F('m_body').value = fillTemplate(c==='email' ? (R ? templates.receiptEmailBody : templates.emailBody) : (R ? templates.receiptWaBody : templates.waBody));
+  F('btnOpenApp').textContent = c==='email' ? 'Open Email' : 'Open WhatsApp';
+  F('btnOpenApp').className = c==='wa' ? 'wa' : '';
+  F('btnShare').textContent = c==='email' ? 'Share by email, PDF attached' : 'Share to WhatsApp, PDF attached';
+  updateSendStatus();
+}
+function updateSendStatus(){
+  const svc = channel==='email' ? services.email : services.wa;
+  const direct = !!(svc.configured && svc.ready !== false);
+  const canShare = !!F('btnShare').dataset.ok && !direct;
+  const sendBtn = F('btnSendNow');
+  sendBtn.hidden = !direct;
+  sendBtn.textContent = channel==='email' ? 'Send email now' : 'Send on WhatsApp now';
+  sendBtn.className = channel==='email' ? 'primary' : 'wa';
+  F('btnShare').hidden = !canShare;
+  F('btnOpenApp').textContent = channel==='email' ? (direct ? 'Use my email app instead' : 'Open Email') : (direct ? 'Open WhatsApp instead' : 'Open WhatsApp');
+  F('btnOpenApp').className = (channel==='wa' && !direct) ? 'wa' : '';
+  // WhatsApp direct sends the approved template, so show its preview instead of the free-text box
+  const waDirect = channel==='wa' && direct;
+  F('msgBox').hidden = waDirect;
+  F('waPreview').hidden = !waDirect;
+  if(waDirect) renderWaPreview();
+  if(direct){
+    F('sendStatus').textContent = channel==='email'
+      ? `“Send email now” sends from ${svc.from} with the PDF attached. A copy is kept in that account's Sent folder, and replies go there too.`
+      : `“Send on WhatsApp now” sends from LHQ's WhatsApp${svc.from?' ('+svc.from+')':''} with the PDF attached.`;
+    return;
+  }
+  F('sendStatus').textContent = canShare
+    ? `“Share” attaches the PDF and lets you pick ${channel==='email'?'your email app':'WhatsApp'}, then the contact. “Open ${channel==='email'?'Email':'WhatsApp'}” fills in the ${channel==='email'?'address':'number'} and message, and downloads the PDF for you to attach.`
+    : `“Open ${channel==='email'?'Email':'WhatsApp'}” fills in the ${channel==='email'?'address':'number'} and message, and downloads the PDF so you can attach it.`;
+}
+
+/* The wording LHQ submits to Meta for approval (see README). Used for the preview
+   until the app can read the live templates from Meta. */
+const WA_TEMPLATE_FALLBACK = {
+  body: 'Hello {{1}}, thank you for choosing LHQ Learning Solutions. Please find attached your tutoring {{2}} ({{3}}) for {{4}}.\n\nTotal: MKW {{5}}\nBalance due: MKW {{6}}\n\nKindly send proof of payment to 0992 525 250 or learnhqes@gmail.com. A receipt will be issued once payment is confirmed.',
+  footer: 'LHQ Learning Solutions · +265 992 525 250'
+};
+const WA_RECEIPT_FALLBACK = {
+  body: 'Hello {{1}}, thank you for your payment of MKW {{2}} for {{3}}. Please find attached your receipt ({{4}}).\n\nBalance remaining: MKW {{5}}\n\nPlease keep this receipt for your records.',
+  footer: 'LHQ Learning Solutions · +265 992 525 250'
+};
+/* Values for the approved template's numbered placeholders, in order */
+function waVars(){
+  const t = totals(), name = doc.name || 'Parent/Guardian', forWhat = doc.forWhat || '-';
+  if(doc.type==='receipt') return { kind:'receipt', list:[name, money(t.received), forWhat, doc.number, money(Math.max(0, t.balance))] };
+  return { kind:'document', list:[name, WORD[doc.type].toLowerCase(), doc.number, forWhat, money(t.total), money(t.balance)] };
+}
+function renderWaPreview(){
+  const v = waVars(), live = v.kind==='receipt' ? services.wa.receiptPreview : services.wa.preview;
+  const tpl = live && live.body ? live : (v.kind==='receipt' ? WA_RECEIPT_FALLBACK : WA_TEMPLATE_FALLBACK);
+  F('waPvFile').textContent = fileName();
+  F('waPvBody').textContent = tpl.body.replace(/\{\{(\d+)\}\}/g, (m,n)=> v.list[n-1] ?? m);
+  F('waPvFooter').textContent = tpl.footer || '';
+}
+
+async function openSend(){
+  saveDoc(true);
+  F('sendTitle').textContent = `Send ${WORD[doc.type].toLowerCase()} ${doc.number}`;
+  F('m_to').value = doc.email || '';
+  F('m_wa').value = doc.phone || '';
+  F('m_cc').value = '';
+  F('m_subject').value = fillTemplate(templates.emailSubject);
+  F('btnShare').dataset.ok = '';
+  setChannel(channel);
+  F('sendDlg').showModal();
+  // Build the PDF now so "Share" opens instantly when tapped
+  try{
+    const blob = await makePdfBlob();
+    const file = new File([blob], fileName(), {type:'application/pdf'});
+    if(navigator.canShare && navigator.canShare({files:[file]})) F('btnShare').dataset.ok = '1';
+  }catch(e){ console.error(e); }
+  updateSendStatus();
+}
+F('btnSendTop').onclick = ()=> doc.type==='card' ? openCardShare() : openSend();
+F('btnSendMob').onclick = ()=> doc.type==='card' ? openCardShare() : openSend();
+F('btnCloseDlg').onclick = ()=>F('sendDlg').close();
+document.querySelectorAll('#chanSeg button').forEach(b=>b.addEventListener('click',()=>setChannel(b.dataset.c)));
+F('m_to').addEventListener('input',e=>{ doc.email=e.target.value; F('f_email').value=doc.email; update(); });
+F('m_wa').addEventListener('input',e=>{ doc.phone=e.target.value; F('f_phone').value=doc.phone; store.set('lhq_draft',doc); });
+
+/* ---------- direct sending through the Netlify functions ---------- */
+const services = {
+  email: {configured:false, from:null},
+  wa: {configured:false, ready:false, from:null, preview:null}
+};
+function setSvc(id, state, text){
+  const el = F(id); el.className = 'svc ' + state; el.lastElementChild.textContent = text;
+}
+async function getJSON(url){
+  const r = await fetch(url, {cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json();
+}
+async function checkServices(){
+  if(location.protocol==='file:'){
+    setSvc('svcEmail','warn','Email: direct sending works once the app is on Netlify.');
+    setSvc('svcWa','warn','WhatsApp: direct sending works once the app is on Netlify.');
+    return;
+  }
+  const hasCode = !!store.get('lhq_code','');
+  const [em, wa] = await Promise.allSettled([getJSON('/api/send-email'), getJSON('/api/send-whatsapp')]);
+
+  if(em.status==='fulfilled'){
+    services.email = {configured:!!em.value.configured, from:em.value.from};
+    if(!em.value.configured) setSvc('svcEmail','warn','Email: not set up yet. Add the Gmail settings in Netlify (see the setup guide).');
+    else setSvc('svcEmail', hasCode?'ok':'warn', hasCode ? `Email: ready. Sends from ${em.value.from}.` : `Email: connected to ${em.value.from}. Enter the access code below.`);
+  } else { services.email = {configured:false}; setSvc('svcEmail','warn','Email: the service isn\'t reachable. It runs only on the Netlify site.'); }
+
+  if(wa.status==='fulfilled'){
+    const w = wa.value;
+    services.wa = {configured:!!w.configured, ready:!!(w.configured && w.tokenOk), from:w.from, preview:w.preview, receiptPreview:w.receiptPreview};
+    if(!w.configured) setSvc('svcWa','warn','WhatsApp: not set up yet. Add the WhatsApp settings in Netlify (see the setup guide).');
+    else if(!w.tokenOk) setSvc('svcWa','warn','WhatsApp: Meta rejected the access token. Check WA_TOKEN and WA_PHONE_NUMBER_ID in Netlify.');
+    else if(w.preview && w.preview.status && w.preview.status!=='APPROVED') setSvc('svcWa','warn',`WhatsApp: connected to ${w.from}, but the template is ${w.preview.status.toLowerCase()}. It can send once Meta approves it.`);
+    else setSvc('svcWa', hasCode?'ok':'warn', hasCode ? `WhatsApp: ready. Sends from ${w.from||'LHQ\'s number'}.` : `WhatsApp: connected to ${w.from||'LHQ\'s number'}. Enter the access code below.`);
+  } else { services.wa = {configured:false, ready:false}; setSvc('svcWa','warn','WhatsApp: the service isn\'t reachable. It runs only on the Netlify site.'); }
+
+  if(F('sendDlg').open) updateSendStatus();
+}
+F('s_code').value = store.get('lhq_code','');
+F('s_code').addEventListener('input', e=>{ store.set('lhq_code', e.target.value.trim()); checkServices(); });
+F('btnCheckSvc').onclick = ()=>{ setSvc('svcEmail','','Email: checking…'); setSvc('svcWa','','WhatsApp: checking…'); checkServices(); };
+
+function blobToBase64(blob){
+  return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(blob); });
+}
+F('btnSendNow').onclick = async ()=>{
+  const btn = F('btnSendNow'), isEmail = channel==='email';
+  const to = isEmail ? F('m_to').value.trim() : F('m_wa').value.trim();
+  if(!to){ toast(isEmail ? 'Add the parent\'s email address first' : 'Add the parent\'s WhatsApp number first'); F(isEmail?'m_to':'m_wa').focus(); return; }
+  if(!isEmail && waNumber(to).length < 10){ toast('Check the WhatsApp number, e.g. 0991 234 567'); F('m_wa').focus(); return; }
+  const code = store.get('lhq_code','');
+  if(!code){
+    F('sendDlg').close(); setView('edit');
+    F('emailSetup').open = true; F('emailSetup').scrollIntoView({behavior:'smooth',block:'center'}); F('s_code').focus();
+    toast('Enter the access code once on this device, then send again');
+    return;
+  }
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try{
+    const pdfBase64 = await blobToBase64(await makePdfBlob());
+    const payload = isEmail
+      ? {code, to, cc:F('m_cc').value, subject:F('m_subject').value, text:F('m_body').value, filename:fileName(), pdfBase64}
+      : (()=>{ const v = waVars(); return {code, to, filename:fileName(), pdfBase64, kind:v.kind, params:v.list}; })();
+    const r = await fetch(isEmail ? '/api/send-email' : '/api/send-whatsapp', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(payload)});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error || (isEmail ? 'The email couldn\'t be sent.' : 'The WhatsApp message couldn\'t be sent.') + ' Try again in a minute.');
+    if(isEmail){ doc.sentAt = Date.now(); doc.sentTo = to; }
+    else { doc.waSentAt = Date.now(); doc.waSentTo = to; }
+    saveDoc(true);
+    F('sendDlg').close();
+    toast(isEmail ? 'Email sent to ' + to : 'Sent on WhatsApp to ' + to);
+  }catch(err){
+    F('sendStatus').textContent = err.message;
+    toast(err.message);
+  }finally{
+    btn.disabled = false; btn.textContent = label;
+  }
+};
+
+F('btnShare').onclick = async ()=>{
+  try{
+    const blob = await makePdfBlob();
+    const file = new File([blob], fileName(), {type:'application/pdf'});
+    const data = {files:[file], text:F('m_body').value};
+    if(channel==='email') data.title = F('m_subject').value;
+    await navigator.share(data);
+    toast('Shared');
+  }catch(err){ if(err && err.name!=='AbortError') toast('Sharing didn\'t work here. Use the Open button instead.'); }
+};
+F('btnOpenApp').onclick = async ()=>{
+  const body = F('m_body').value;
+  if(channel==='email'){
+    const to = F('m_to').value.trim();
+    if(!to){ toast('Add the parent\'s email address first'); F('m_to').focus(); return; }
+    try{ triggerDownload(await makePdfBlob(), fileName()); }catch(e){}
+    const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(F('m_subject').value)}&body=${encodeURIComponent(body)}`;
+    setTimeout(()=>{ window.location.href = url; }, 700);
+  } else {
+    const n = waNumber(F('m_wa').value);
+    if(n.length < 10){ toast('Add a WhatsApp number, e.g. 0991 234 567'); F('m_wa').focus(); return; }
+    try{ triggerDownload(await makePdfBlob(), fileName()); }catch(e){}
+    const url = `https://wa.me/${n}?text=${encodeURIComponent(body)}`;
+    const w = window.open(url, '_blank'); if(!w) window.location.href = url;
+  }
+};
+
+/* ================= views, preview scaling ================= */
+function setView(v){
+  document.body.dataset.view = v;
+  F('tabEdit').classList.toggle('on', v==='edit');
+  F('tabPreview').classList.toggle('on', v==='preview');
+  if(v==='preview'){ window.scrollTo(0,0); requestAnimationFrame(fitPreview); }
+}
+F('tabEdit').onclick = ()=>setView('edit');
+F('tabPreview').onclick = ()=>setView('preview');
+
+function fitPreview(){
+  const wrap = F('previewWrap'), sc = F('previewScale');
+  if(!wrap.clientWidth) return;
+  if(doc.type==='card'){
+    const s = Math.min(1.15, wrap.clientWidth / 540);
+    sc.style.transform = `scale(${s})`;
+    sc.style.width = '540px'; sc.style.height = (F('cardDoc').offsetHeight*s)+'px';
+    return;
+  }
+  const s = Math.min(1.25, wrap.clientWidth / 816);
+  sc.style.transform = `scale(${s})`;
+  sc.style.width = '816px'; sc.style.height = (1056*s)+'px';
+}
+window.addEventListener('resize', fitPreview);
+
+function toast(msg){ const t=F('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600); }
+
+initCard();
+fillSettings(); fillTemplates(); fillForm(); renderSaved(); fillNumbering(); fitPreview(); checkServices();
+if(document.fonts) document.fonts.ready.then(renderDoc);
+cardImportFromHash();
+</script>
+</body>
+</html>

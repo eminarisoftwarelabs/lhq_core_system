@@ -1,0 +1,79 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cwd } from 'node:process'
+import { describe, expect, it } from 'vitest'
+import { THEMES, contrastRatio, flattenOver, parseCss, resolveRootVars, resolveValue } from '../test-utils/cssCascade'
+
+/* Gate for Feature 3: the public checklist and the tuition card views read
+ * colours only from tokens, stay readable in every theme, and fit a phone. */
+
+const css = readFileSync(join(cwd(), 'src/index.css'), 'utf8')
+const rules = parseCss(css)
+
+const THEME_CASES = [
+  ['light', THEMES.light],
+  ['dark (toggle)', THEMES.darkExplicit],
+  ['dark (system)', THEMES.darkSystem],
+]
+
+function decl(selector, prop, media = null) {
+  return rules
+    .filter((rule) => rule.selector === selector && (media ? rule.media?.includes(media) : !rule.media))
+    .flatMap((rule) => rule.decls.filter((d) => d.prop === prop))
+    .at(-1)?.value
+}
+
+function token(name, theme) {
+  const vars = resolveRootVars(rules, theme)
+  return flattenOver(resolveValue(`var(${name})`, vars), resolveValue('var(--bg-surface)', vars))
+}
+
+describe('onboarding: colours come from tokens', () => {
+  const PREFIXES = ['.checklist-', '.choice-', '.topic-', '.cover-', '.day-', '.card-', '.nav-heading', '.status-pill--card']
+  const COLOR_PROPS = /^(color|background|background-color|border|border-color|border-top|border-bottom|border-left|box-shadow|outline|--tone)$/
+
+  it('has no hardcoded colours', () => {
+    const offenders = rules
+      .filter((rule) => PREFIXES.some((p) => rule.selector.includes(p)))
+      .flatMap((rule) => rule.decls.filter((d) => COLOR_PROPS.test(d.prop)).map((d) => `${rule.selector} { ${d.prop}: ${d.value} }`))
+      .filter((line) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(line))
+    expect(offenders).toEqual([])
+  })
+
+  it('stars required choice fields like required inputs', () => {
+    expect(decl('.checklist-page .field--required .field__label::after', 'content')).toBe("' *'")
+  })
+
+  it('gives a New card the contrast-checked scheduled tone', () => {
+    expect(decl('.status-pill--card-new', '--tone')).toBe('var(--status-scheduled)')
+  })
+})
+
+describe('onboarding: readable in every theme', () => {
+  for (const [name, theme] of THEME_CASES) {
+    it(`header, chosen day and secondary text in ${name}`, () => {
+      expect(contrastRatio(token('--header-fg', theme), token('--header-bg', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(token('--selected-fg', theme), token('--selected-bg', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(token('--text-secondary', theme), token('--bg-surface', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(token('--text-primary', theme), token('--bg-field', theme))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})
+
+describe('onboarding: fits a phone', () => {
+  it('uses full-width fields at 16px so phones do not zoom in', () => {
+    expect(decl('.checklist-page input,\n.checklist-page textarea', 'font-size') ?? decl('.checklist-page input', 'font-size')).toBe('16px')
+    expect(decl('.checklist-main', 'grid-template-columns')).toBe('minmax(0, 1fr)')
+  })
+
+  it('stacks two-column rows and the cover choices on a narrow phone', () => {
+    expect(decl('.checklist-grid,\n  .cover-options', 'grid-template-columns', '480px') ?? decl('.checklist-grid', 'grid-template-columns', '480px')).toBe('minmax(0, 1fr)')
+  })
+
+  it('makes every tap target at least 48px tall', () => {
+    for (const selector of ['.checklist-page button.day-button', '.checklist-page button.topic-row', '.checklist-page button.choice-field,\nbutton.choice-field']) {
+      const value = decl(selector, 'min-height') ?? rules.find((r) => r.selector.startsWith(selector.split(',')[0]))?.decls.find((d) => d.prop === 'min-height')?.value
+      expect(parseInt(value, 10), selector).toBeGreaterThanOrEqual(48)
+    }
+  })
+})

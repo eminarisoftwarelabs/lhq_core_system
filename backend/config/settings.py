@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'billing',
     'assessments',
     'overview',
+    'onboarding',
 ]
 
 MIDDLEWARE = [

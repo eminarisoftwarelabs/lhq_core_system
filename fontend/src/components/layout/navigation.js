@@ -2,6 +2,7 @@ import {
   BookOpen,
   CalendarClock,
   CircleUser,
+  ClipboardList,
   GraduationCap,
   LayoutDashboard,
   MessagesSquare,
@@ -10,12 +11,15 @@ import {
 } from 'lucide-react'
 
 // Data-driven primary navigation. `staffOnly` items are hidden from the menu
-// for non-staff roles (mirrors the route guards in App.jsx). `end` is passed
-// straight through to NavLink - required for "/" so it isn't treated as a
-// prefix match for every other route.
+// for non-staff roles (mirrors the route guards in App.jsx). Consecutive
+// items with the same `group` sit under a small heading of that name. `end`
+// is passed straight through to NavLink - required for "/" so it isn't
+// treated as a prefix match for every other route.
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, staffOnly: false, end: true },
-  { to: '/enquiries', label: 'Onboarding', icon: MessagesSquare, staffOnly: true },
+  // Under an "Onboarding" heading (`group`).
+  { to: '/enquiries', label: 'Enquiries', icon: MessagesSquare, staffOnly: true, group: 'Onboarding' },
+  { to: '/tuition-cards', label: 'Tuition cards', icon: ClipboardList, staffOnly: true, group: 'Onboarding' },
   { to: '/students', label: 'Students', icon: GraduationCap, staffOnly: true },
   { to: '/subjects', label: 'Subjects', icon: BookOpen, staffOnly: false },
   // Staff: the master timetable. A tutor: their own week, with free time.

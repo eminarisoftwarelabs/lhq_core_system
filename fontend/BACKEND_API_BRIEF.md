@@ -963,3 +963,85 @@ Guardians, collapsed Session history), the Students tab (grouped by enrolment
 month), the Subjects tab (Thumbnails or List, remembered per browser), the tutor dashboard (today + unlogged with countdowns),
 and `TutorHoursCard` on `/users/:id` and `/me`.
 
+## Topic checklist and tuition cards (Feature 3)
+
+A parent or student fills in the public topic checklist at `/checklist` (no
+login). Submitting saves a **tuition card** with status `NEW`; staff get a
+notification. Nothing else (parent, student, enrolment) is created yet:
+Feature 4 reviews and approves cards. Backend app: `onboarding`.
+
+### `GET /public/checklist/catalog/` (no login, GET only)
+
+```jsonc
+{
+  "year_groups": [5, 6, 7, 8, 9, 10, 11, 12, 13],
+  "levels": [
+    { "id": 1, "name": "Primary (Year 6)", "year_groups": [5, 6],   // Year 5 uses Primary
+      "subjects": [{ "id": 10, "name": "Mathematics", "code": "0096", "has_paper": false,
+        "topics": [{ "id": 101, "chapter": "Number", "number": "1.1", "name": "...", "extended_only": false, "order": 1 }] }] }
+  ],
+  "form_token": "..."   // send back as started_at; fresh on every call
+}
+```
+
+Only active levels and subjects; nothing but the curriculum. The catalog is
+cached for 5 minutes; the response itself is `Cache-Control: no-store`. A
+subject's topics with a blank `chapter` are a flat list.
+
+### `POST /public/checklist/` (no login, POST only; anything else is 405)
+
+```jsonc
+{
+  "website": "",                 // hidden honeypot, must stay empty
+  "started_at": "<form_token>",
+  "parent_name": "...", "parent_phone": "+265 991 234 567", "parent_email": "",
+  "parent_relationship": "MOTHER",          // MOTHER | FATHER | GUARDIAN | OTHER
+  "student_name": "...", "year_group": 10,  // 5 to 13
+  "school": "", "exam_series": "May/June 2027",
+  "subjects": [                              // 1 to 10, no duplicates
+    { "subject": 30, "paper": "CORE",        // CORE | EXTENDED | NOT_SURE, only when has_paper ("" = NOT_SURE)
+      "cover": "SELECTED",                   // SELECTED | FULL | UNSURE
+      "topics": [301, 302],                  // SELECTED only; "All of a chapter" = all its topics
+      "custom_topics": ["Bearings"],         // at most 10, each up to 120 characters
+      "latest_grade": "C",                   // A*, A..G, U or ""
+      "grade_basis": "Mock exam", "grade_month": "2026-11",   // only with a grade; last 18 months
+      "note": "" }
+  ],
+  "days": [0, 2],                            // 0 = Monday, at least one
+  "time_from": "15:00", "time_to": "18:00", "place": "EITHER",   // AT_LHQ | ONLINE | EITHER
+  "notes": ""
+}
+```
+
+- `201 {"status": "received"}` for every accepted submission. The same reply
+  goes to a submission that looks automated (honeypot filled, or sent less than
+  5 seconds after the form token was issued, or no valid token); it is logged
+  and not saved.
+- `400` with field errors. Subject errors come as `subjects: [{...}, {...}]`,
+  one object per row, e.g. `{"topics": ["\"Surds\" is Extended only."]}`.
+  Topics must belong to the subject, Extended only topics are refused with
+  Core, a subject must be active and offered for the year, SELECTED needs a
+  topic or a typed topic, and FULL/UNSURE clear any topics sent. Phone: digits,
+  spaces and a leading +, 9 to 15 digits.
+- `413` over 20 KB. `429` after 5 accepted submissions in an hour from one IP
+  (only accepted ones count, so fixing mistakes never locks a parent out).
+- Never says whether a parent or student already exists.
+
+The IP is stored only as a keyed hash (`source_ip_hash`). Staff (Admin,
+Owner, System Admin) are notified: "New topic checklist: Thoko Phiri
+(Year 10)", linking to `/tuition-cards/{id}`.
+
+### `GET /tuition-cards/?status=NEW` and `GET /tuition-cards/{id}/` (staff only)
+
+Tutors get 403, anonymous 401. Read only in this feature. List (newest first,
+unpaginated): `{id, number, status, student_name, year_group, subjects_count,
+parent_name, parent_phone, submitted_at}`. Detail: every field above plus
+`subjects: [{id, subject: {id, name, code, level_name, display_name,
+has_paper}, paper, cover, chapters: [{chapter, whole, topics: [{id, number,
+name, extended_only}]}], custom_topics, latest_grade, grade_basis,
+grade_month, note}]`. `whole` is true when every topic of a named chapter the
+paper allows is ticked ("Whole chapter").
+
+UI: `/checklist` (public), `/tuition-cards` and `/tuition-cards/:id` (staff,
+sidebar under an Onboarding heading next to Enquiries).
+

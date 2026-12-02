@@ -3,6 +3,7 @@ import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { RequirePasswordChange } from './components/RequirePasswordChange'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { ChecklistPage } from './pages/ChecklistPage'
 import { ChangeRequestsPage } from './pages/ChangeRequestsPage'
 import { CreateUserPage } from './pages/CreateUserPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -28,6 +29,8 @@ import { SubjectCreatePage } from './pages/SubjectCreatePage'
 import { SubjectDetailPage } from './pages/SubjectDetailPage'
 import { SubjectsListPage } from './pages/SubjectsListPage'
 import { TimetablePage } from './pages/TimetablePage'
+import { TuitionCardDetailPage } from './pages/TuitionCardDetailPage'
+import { TuitionCardsPage } from './pages/TuitionCardsPage'
 import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersListPage } from './pages/UsersListPage'
 
@@ -43,6 +46,8 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/setup-password" element={<SetupPasswordPage />} />
+      {/* Public: parents fill it in without an account. */}
+      <Route path="/checklist" element={<ChecklistPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route path="/change-password" element={<ChangePasswordPage />} />
@@ -80,6 +85,9 @@ function App() {
               <Route path="/timetable/requests" element={<SessionChangeRequestsPage />} />
 
               <Route path="/enrollments/new" element={<EnrollmentCreatePage />} />
+
+              <Route path="/tuition-cards" element={<TuitionCardsPage />} />
+              <Route path="/tuition-cards/:id" element={<TuitionCardDetailPage />} />
 
               <Route path="/enquiries" element={<EnquiriesListPage />} />
               <Route path="/enquiries/new" element={<EnquiryCreatePage />} />
