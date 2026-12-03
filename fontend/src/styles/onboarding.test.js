@@ -65,6 +65,38 @@ describe('onboarding: readable in every theme', () => {
   }
 })
 
+describe("parents' form palette is readable in every theme", () => {
+  // [label, foreground, background, minimum]: text needs 4.5:1, borders and
+  // the chosen-box outline (non-text UI) need 3:1.
+  const PAIRS = [
+    ['ink on paper', '--form-ink', '--form-paper', 4.5],
+    ['ink in a field', '--form-ink', '--form-field', 4.5],
+    ['soft ink on paper (leads, hints, placeholders)', '--form-ink-soft', '--form-paper', 4.5],
+    ['soft ink in a field', '--form-ink-soft', '--form-field', 4.5],
+    ['soft ink on a hovered row', '--form-ink-soft', '--form-wash', 4.5],
+    ['chosen option', '--form-accent-fg', '--form-accent', 4.5],
+    ['chosen option hover', '--form-accent-fg', '--form-accent-hover', 4.5],
+    ['Edit link and chosen sheet option', '--form-accent', '--form-field', 4.5],
+    ['Edit link on paper', '--form-accent', '--form-paper', 4.5],
+    ['ink on a pressed shortcut', '--form-ink', '--form-accent-tint', 4.5],
+    ['error text on paper', '--form-danger', '--form-paper', 4.5],
+    ['field border on a field', '--form-field-line', '--form-field', 3],
+    ['field border on paper', '--form-field-line', '--form-paper', 3],
+  ]
+  for (const [name, theme] of THEME_CASES) {
+    it.each(PAIRS)(`%s in ${name}`, (_label, fg, bg, min) => {
+      expect(contrastRatio(token(fg, theme), token(bg, theme))).toBeGreaterThanOrEqual(min)
+    })
+  }
+
+  it('sets the form in its own serif and sans, from tokens', () => {
+    expect(decl('.checklist-page', 'font-family')).toBe('var(--font-form-body)')
+    for (const heading of ['h1', 'h2', 'h3']) {
+      expect(decl(`.checklist-page ${heading}`, 'font-family')).toBe('var(--font-form-display)')
+    }
+  })
+})
+
 describe('onboarding: fits a phone', () => {
   it('uses full-width fields at 16px so phones do not zoom in', () => {
     expect(decl('.checklist-page input,\n.checklist-page textarea', 'font-size') ?? decl('.checklist-page input', 'font-size')).toBe('16px')

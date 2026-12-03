@@ -1,4 +1,3 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, CircleHelp, ListChecks, Send, Sun, Sunrise } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ChecklistReview } from '../components/checklist/ChecklistReview'
 import { ChoiceSheet } from '../components/checklist/ChoiceSheet'
@@ -32,7 +31,6 @@ import {
   saveDraft,
   selectedSubjects,
   setCoverForAll,
-  STEPS,
   subjectsById,
   toPayload,
   validateStep,
@@ -41,7 +39,6 @@ import {
 const THANKS = 'Thank you. LHQ will contact you shortly to confirm your tutor and times.'
 const TOO_MANY =
   'Too many checklists have been sent from this connection. Please try again in an hour, or call LHQ on 0992 525 250.'
-const BRACKET_ICONS = { MORNING: Sunrise, AFTERNOON: Sun }
 
 function labelOf(options, value) {
   return options.find((o) => o.value === value)?.label ?? ''
@@ -111,14 +108,9 @@ function Progress({ step }) {
         </b>
         {` · ${label}`}
       </p>
-      <ol className="checklist-progress__bar" aria-hidden="true">
-        {STEPS.map((s, i) => (
-          <li
-            key={s.key}
-            className={`checklist-progress__part${i + 1 < number ? ' checklist-progress__part--done' : ''}${i + 1 === number ? ' checklist-progress__part--now' : ''}`}
-          />
-        ))}
-      </ol>
+      <span className="checklist-progress__track" aria-hidden="true">
+        <span className="checklist-progress__fill" style={{ width: `${(number / total) * 100}%` }} />
+      </span>
     </div>
   )
 }
@@ -203,7 +195,7 @@ export function ChecklistPage() {
     return (
       <ChecklistShell>
         <section className="checklist-panel checklist-thanks" role="status">
-          <CheckCircle2 size={40} strokeWidth={1.75} aria-hidden="true" />
+          <h2>Checklist received</h2>
           <p>{THANKS}</p>
           <button
             type="button"
@@ -499,7 +491,6 @@ export function ChecklistPage() {
             aria-pressed={allAre('FULL')}
             onClick={() => setForm((f) => setCoverForAll(f, 'FULL'))}
           >
-            <ListChecks size={18} strokeWidth={2} aria-hidden="true" />
             Whole course for all
           </button>
           <button
@@ -508,7 +499,6 @@ export function ChecklistPage() {
             aria-pressed={allAre('UNSURE')}
             onClick={() => setForm((f) => setCoverForAll(f, 'UNSURE'))}
           >
-            <CircleHelp size={18} strokeWidth={2} aria-hidden="true" />
             Not sure yet for all
           </button>
         </div>
@@ -635,22 +625,18 @@ export function ChecklistPage() {
             aria-describedby={errors.brackets ? 'brackets-error' : 'brackets-hint'}
             tabIndex={-1}
           >
-            {BRACKETS.map((bracket) => {
-              const Icon = BRACKET_ICONS[bracket.value]
-              return (
-                <button
-                  key={bracket.value}
-                  type="button"
-                  className="checklist-bracket"
-                  aria-pressed={form.brackets.includes(bracket.value)}
-                  onClick={() => setForm((f) => ({ ...f, brackets: toggle(f.brackets, bracket.value) }))}
-                >
-                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                  <span className="checklist-bracket__label">{bracket.label}</span>
-                  <small>{bracketHours(catalog, bracket.value)}</small>
-                </button>
-              )
-            })}
+            {BRACKETS.map((bracket) => (
+              <button
+                key={bracket.value}
+                type="button"
+                className="checklist-bracket"
+                aria-pressed={form.brackets.includes(bracket.value)}
+                onClick={() => setForm((f) => ({ ...f, brackets: toggle(f.brackets, bracket.value) }))}
+              >
+                <span className="checklist-bracket__label">{bracket.label}</span>
+                <small>{bracketHours(catalog, bracket.value)}</small>
+              </button>
+            ))}
           </div>
           <FieldError id="brackets" message={errors.brackets} />
           {!errors.brackets && (
@@ -723,19 +709,16 @@ export function ChecklistPage() {
           <div className="checklist-actions__buttons">
             {step !== 'parent' && (
               <button type="button" className="button--secondary checklist-actions__back" onClick={() => goTo(prevStep(form, step))}>
-                <ArrowLeft size={18} strokeWidth={2} aria-hidden="true" />
                 Back
               </button>
             )}
             {step === 'review' ? (
               <button type="submit" className="checklist-actions__next" disabled={sending}>
-                <Send size={18} strokeWidth={2} aria-hidden="true" />
                 {sending ? 'Sending…' : 'Submit'}
               </button>
             ) : (
               <button type="submit" className="checklist-actions__next">
                 Next
-                <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -753,7 +736,7 @@ function ChecklistShell({ children }) {
           <span className="checklist-header__logo">
             <img src="/logo.png" alt="LHQ Learning Solutions" width="320" height="167" />
           </span>
-          <div>
+          <div className="checklist-header__text">
             <h1>Topic checklist</h1>
             <p>Tell us what you&rsquo;d like help with. It takes about 3 minutes.</p>
           </div>

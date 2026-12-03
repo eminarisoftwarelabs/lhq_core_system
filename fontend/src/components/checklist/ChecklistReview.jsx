@@ -1,4 +1,3 @@
-import { Pencil } from 'lucide-react'
 import {
   bracketHours,
   BRACKETS,
@@ -35,7 +34,6 @@ function Section({ title, step, onEdit, children }) {
           aria-label={`Edit ${title.toLowerCase()}`}
           onClick={() => onEdit(step)}
         >
-          <Pencil size={14} strokeWidth={2} aria-hidden="true" />
           Edit
         </button>
       </div>
