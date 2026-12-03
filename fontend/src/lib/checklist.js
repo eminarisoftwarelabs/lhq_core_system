@@ -1,9 +1,12 @@
 // Pure helpers for the public topic checklist (/checklist). The catalog
 // shape is GET /public/checklist/catalog/: {year_groups, levels: [{id,
 // name, year_groups, subjects: [{id, name, code, has_paper, topics: [{id,
-// chapter, number, name, extended_only, order}]}]}], form_token}.
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// chapter, number, name, extended_only, order}]}]}], time_brackets: [{value,
+// label, from, to}], form_token}.
+//
+// The form is one step per screen: STEPS are what the progress indicator
+// shows; stepKeys() is the real order, with one extra "checklist-<id>"
+// screen per Some topics subject inside the Topics step.
 
 export const RELATIONSHIPS = [
   { value: 'MOTHER', label: 'Mother' },
@@ -19,21 +22,17 @@ export const PAPERS = [
 ]
 
 export const COVERS = [
-  { value: 'SELECTED', label: 'Some topics', hint: 'Tick the ones you want' },
-  { value: 'FULL', label: 'The whole course', hint: 'Start from the beginning' },
-  { value: 'UNSURE', label: 'Not sure yet', hint: 'Your tutor will check in the first session' },
+  { value: 'FULL', label: 'Whole course' },
+  { value: 'SELECTED', label: 'Some topics' },
+  { value: 'UNSURE', label: 'Not sure yet' },
 ]
 
 export const GRADES = ['A*', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'U']
 
-export const GRADE_BASES = [
-  'End of term results',
-  'Mid-term results',
-  'Mock exam',
-  'Class test',
-  'School report',
-  'Checkpoint results',
-  'My own estimate',
+// The hours come from the catalog (the backend owns them); see bracketHours.
+export const BRACKETS = [
+  { value: 'MORNING', label: 'Morning' },
+  { value: 'AFTERNOON', label: 'Afternoon' },
 ]
 
 export const PLACES = [
@@ -55,7 +54,7 @@ export const DAYS = [
 
 export const MAX_SUBJECTS = 10
 export const MAX_CUSTOM_TOPICS = 10
-export const DRAFT_KEY = 'lhq-topic-checklist-draft-v1'
+export const DRAFT_KEY = 'lhq-topic-checklist-draft-v2'
 // The server drops anything sent sooner than this after the page opened.
 export const MIN_FILL_MS = 5000
 
@@ -65,15 +64,88 @@ export function blankChecklist() {
     student: { name: '', year: null, exam: '', school: '' },
     subjects: [],
     days: [],
-    from: '',
-    to: '',
+    brackets: [],
     place: '',
     notes: '',
+    step: 'parent',
   }
 }
 
+/** A newly chosen subject: nothing decided yet, so the parent picks. */
 export function blankSubject(id) {
-  return { id, paper: '', cover: 'SELECTED', topics: [], custom: [], grade: '', basis: '', month: '', note: '' }
+  return { id, paper: '', cover: '', topics: [], custom: [], grade: '', note: '' }
+}
+
+// -- steps -----------------------------------------------------------------
+
+/** What the progress indicator shows: always six. */
+export const STEPS = [
+  { key: 'parent', label: 'Parent' },
+  { key: 'student', label: 'Student' },
+  { key: 'subjects', label: 'Subjects' },
+  { key: 'topics', label: 'Topics' },
+  { key: 'when', label: 'When and where' },
+  { key: 'review', label: 'Review' },
+]
+
+const CHECKLIST_PREFIX = 'checklist-'
+
+/** The screen with one Some topics subject's checklist. */
+export function checklistStep(id) {
+  return `${CHECKLIST_PREFIX}${id}`
+}
+
+/** The subject id of a checklist screen, or null for any other step. */
+export function checklistSubjectId(key) {
+  return typeof key === 'string' && key.startsWith(CHECKLIST_PREFIX) ? Number(key.slice(CHECKLIST_PREFIX.length)) : null
+}
+
+/** Subjects set to Some topics, in the order they were chosen. */
+export function selectedSubjects(state) {
+  return state.subjects.filter((s) => s.cover === 'SELECTED')
+}
+
+/** Every screen in order, checklist screens included. */
+export function stepKeys(state) {
+  return [
+    'parent',
+    'student',
+    'subjects',
+    'topics',
+    ...selectedSubjects(state).map((s) => checklistStep(s.id)),
+    'when',
+    'review',
+  ]
+}
+
+/** {number, total, label} for the progress indicator; a checklist screen counts as Topics. */
+export function progressOf(key) {
+  const shown = checklistSubjectId(key) !== null ? 'topics' : key
+  const index = Math.max(0, STEPS.findIndex((s) => s.key === shown))
+  return { number: index + 1, total: STEPS.length, label: STEPS[index].label }
+}
+
+export function nextStep(state, key) {
+  const keys = stepKeys(state)
+  const i = keys.indexOf(key)
+  return i < 0 ? keys[0] : keys[Math.min(i + 1, keys.length - 1)]
+}
+
+export function prevStep(state, key) {
+  const keys = stepKeys(state)
+  const i = keys.indexOf(key)
+  return i <= 0 ? keys[0] : keys[i - 1]
+}
+
+/** Every subject set to the same cover ("Whole course for all"). */
+export function setCoverForAll(state, cover) {
+  return { ...state, subjects: state.subjects.map((s) => ({ ...s, cover })) }
+}
+
+/** "08:00 to 12:00" from the catalog, or '' if the catalog has no hours. */
+export function bracketHours(catalog, value) {
+  const b = catalog?.time_brackets?.find((x) => x.value === value)
+  return b ? `${b.from} to ${b.to}` : ''
 }
 
 /** The next four Cambridge exam series from `today`, then the two others. */
@@ -86,22 +158,6 @@ export function examSeries(today = new Date()) {
     if (out.length < 4 && (y > year || month < 10)) out.push(`Oct/Nov ${y}`)
   }
   return [...out, 'School exams only', 'Not sure']
-}
-
-/** The last 18 months, newest first: [{value: '2026-11', label: 'Nov 2026'}]. */
-export function gradeMonths(today = new Date()) {
-  const out = []
-  for (let i = 0; i < 18; i += 1) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1)
-    out.push({ value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}` })
-  }
-  return out
-}
-
-export function monthLabel(value) {
-  if (!value) return ''
-  const [y, m] = value.split('-').map(Number)
-  return `${MONTHS[m - 1]} ${y}`
 }
 
 export function levelForYear(catalog, year) {
@@ -161,12 +217,14 @@ export function keepAllowed(entry, subject) {
   return { ...entry, topics: entry.topics.filter((id) => allowed.has(id)) }
 }
 
-/** "3 chosen", "Whole course", ... for a subject's topic summary. */
+/** "3 topics", "Whole course", ... for a subject's topic summary. */
 export function topicSummary(entry) {
   if (entry.cover === 'FULL') return 'Whole course'
   if (entry.cover === 'UNSURE') return 'Not sure yet'
+  if (entry.cover !== 'SELECTED') return 'Not chosen yet'
   const n = entry.topics.length + entry.custom.length
-  return n ? `${n} chosen` : 'Tap to choose topics'
+  if (!n) return 'Some topics, none ticked yet'
+  return `${n} ${n === 1 ? 'topic' : 'topics'}`
 }
 
 /**
@@ -212,32 +270,46 @@ export function phoneProblem(phone) {
 }
 
 /**
- * Everything the server would refuse, as {key: message} in page order,
- * so the first key is the first problem on screen.
+ * What stops the parent leaving this step, as {key: message} in screen
+ * order, so the first key is the first problem on screen. Keys are element
+ * ids on that screen.
  */
-export function validateChecklist(state, catalog) {
+export function validateStep(state, catalog, key) {
   const errors = {}
-  const p = state.parent
-  if (!p.name.trim()) errors['parent-name'] = 'Please add your name.'
-  const phone = phoneProblem(p.phone)
-  if (phone) errors['parent-phone'] = phone
-  if (!p.relationship) errors['parent-relationship'] = 'Please choose how you are related to the student.'
-  if (p.email.trim() && !EMAIL_RE.test(p.email.trim())) errors['parent-email'] = 'Please check the email address.'
-  if (!state.student.name.trim()) errors['student-name'] = "Please add the student's name."
-  if (!state.student.year) errors['student-year'] = 'Please choose the year.'
-  if (!state.subjects.length) errors.subjects = 'Please choose at least one subject.'
   const byId = subjectsById(catalog)
-  for (const entry of state.subjects) {
-    if (entry.cover === 'SELECTED' && !entry.topics.length && !entry.custom.length) {
-      const name = byId.get(entry.id)?.name ?? 'this subject'
-      errors[`topics-${entry.id}`] = `Tick at least one ${name} topic, type one in, or choose another option.`
+  const name = (id) => byId.get(id)?.name ?? 'this subject'
+  if (key === 'parent') {
+    const p = state.parent
+    if (!p.name.trim()) errors['parent-name'] = 'Please add your name.'
+    const phone = phoneProblem(p.phone)
+    if (phone) errors['parent-phone'] = phone
+    if (!p.relationship) errors['parent-relationship'] = 'Please choose how you are related to the student.'
+    if (p.email.trim() && !EMAIL_RE.test(p.email.trim())) errors['parent-email'] = 'Please check the email address.'
+  } else if (key === 'student') {
+    if (!state.student.name.trim()) errors['student-name'] = "Please add the student's name."
+    if (!state.student.year) errors['student-year'] = 'Please choose the year.'
+  } else if (key === 'subjects') {
+    if (!state.subjects.length) errors.subjects = 'Please choose at least one subject.'
+  } else if (key === 'topics') {
+    for (const entry of state.subjects) {
+      if (!COVERS.some((c) => c.value === entry.cover)) errors[`cover-${entry.id}`] = `Please choose one for ${name(entry.id)}.`
     }
+  } else if (checklistSubjectId(key) !== null) {
+    const entry = state.subjects.find((s) => s.id === checklistSubjectId(key))
+    if (entry && !entry.topics.length && !entry.custom.length) {
+      errors[`topics-${entry.id}`] = `Tick at least one ${name(entry.id)} topic or type one in. Or go Back and choose Whole course or Not sure yet.`
+    }
+  } else if (key === 'when') {
+    if (!state.days.length) errors.days = 'Please choose at least one day.'
+    if (!state.brackets.length) errors.brackets = 'Please choose mornings, afternoons or both.'
+    if (!state.place) errors.place = 'Please choose where.'
   }
-  if (!state.days.length) errors.days = 'Please choose at least one day.'
-  if (!state.from || !state.to) errors.time = 'Please add the times you are free.'
-  else if (state.from >= state.to) errors.time = 'The end time must be after the start time.'
-  if (!state.place) errors.place = 'Please choose where.'
   return errors
+}
+
+/** The first step the server would refuse, or null when all is well. */
+export function firstInvalidStep(state, catalog) {
+  return stepKeys(state).find((key) => Object.keys(validateStep(state, catalog, key)).length) ?? null
 }
 
 /** The POST /public/checklist/ body. */
@@ -260,13 +332,11 @@ export function toPayload(state, formToken, website = '') {
       topics: s.cover === 'SELECTED' ? s.topics : [],
       custom_topics: s.cover === 'SELECTED' ? s.custom : [],
       latest_grade: s.grade,
-      grade_basis: s.grade ? s.basis : '',
-      grade_month: s.grade ? s.month : '',
-      note: s.note.trim(),
+      // The note sits on the checklist screen, which only Some topics has.
+      note: s.cover === 'SELECTED' ? s.note.trim() : '',
     })),
     days: [...state.days].sort((a, b) => a - b),
-    time_from: state.from,
-    time_to: state.to,
+    time_brackets: BRACKETS.map((b) => b.value).filter((v) => state.brackets.includes(v)),
     place: state.place,
     notes: state.notes.trim(),
   }
@@ -293,7 +363,10 @@ export function restoreDraft(raw, catalog) {
         const ids = new Set(byId.get(s.id).topics.map((t) => t.id))
         return { ...s, topics: s.topics.filter((id) => ids.has(id)) }
       })
+    state.subjects = state.subjects.map((s) => (COVERS.some((c) => c.value === s.cover) ? s : { ...s, cover: '' }))
     state.days = (Array.isArray(draft.days) ? draft.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    state.brackets = BRACKETS.map((b) => b.value).filter((v) => Array.isArray(draft.brackets) && draft.brackets.includes(v))
+    if (!stepKeys(state).includes(state.step)) state.step = base.step
     return state
   } catch {
     return blankChecklist()

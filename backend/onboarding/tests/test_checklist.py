@@ -3,7 +3,6 @@ including every item of the brief's security checklist."""
 
 import json
 import time
-from datetime import date
 from unittest import mock
 
 from django.core.cache import cache
@@ -70,16 +69,13 @@ class Base(TestCase):
                     'topics': [t.pk for t in self.number],
                     'custom_topics': ['Bearings'],
                     'latest_grade': 'C',
-                    'grade_basis': 'Mock exam',
-                    'grade_month': date.today().strftime('%Y-%m'),
                     'note': 'Struggles with algebra',
                 },
                 {'subject': self.physics.pk, 'paper': 'EXTENDED', 'cover': 'FULL', 'topics': [self.forces.pk]},
                 {'subject': self.accounting.pk, 'cover': 'UNSURE'},
             ],
             'days': [2, 0, 0],
-            'time_from': '15:00',
-            'time_to': '18:00',
+            'time_brackets': ['AFTERNOON', 'MORNING'],
             'place': 'EITHER',
             'notes': 'Away the last week of December.',
         }
@@ -113,7 +109,8 @@ class SubmitTests(Base):
 
         maths, physics, accounting = card.subjects.all()
         self.assertEqual((maths.paper, maths.cover, maths.latest_grade), ('CORE', 'SELECTED', 'C'))
-        self.assertEqual(maths.grade_month, date.today().replace(day=1))
+        # Brackets are stored in day order, whatever order they were sent in.
+        self.assertEqual(card.time_brackets, ['MORNING', 'AFTERNOON'])
         self.assertEqual(set(maths.topics.all()), set(self.number))
         self.assertEqual(maths.custom_topics, ['Bearings'])
         # Whole course and Not sure: anything ticked is cleared.
@@ -175,12 +172,27 @@ class ValidationTests(Base):
         for field, value in cases.items():
             self.assertIn(field, self.post(self.body(**{field: value})).data, field)
 
-    def test_days_and_time_window(self):
+    def test_days_and_time_brackets(self):
         self.assertIn('days', self.post(self.body(days=[])).data)
         self.assertIn('days', self.post(self.body(days=[7])).data)
-        self.assertIn('time_to', self.post(self.body(time_from='18:00', time_to='15:00')).data)
-        self.assertIn('time_to', self.post(self.body(time_from='15:00', time_to='15:00')).data)
-        self.assertIn('time_from', self.post(self.body(time_from='')).data)
+        for bad in [[], None, 'MORNING', ['EVENING'], ['morning'], ['MORNING', 'MORNING'], ['MORNING', 'AFTERNOON', 'MORNING']]:
+            self.assertIn('time_brackets', self.post(self.body(time_brackets=bad)).data, bad)
+        data = self.body()
+        del data['time_brackets']
+        self.assertIn('time_brackets', self.post(data).data)
+        self.assertFalse(TuitionCard.objects.exists())
+        for good in [['MORNING'], ['AFTERNOON']]:
+            self.assertEqual(self.post(self.body(time_brackets=good), ip=good[0]).status_code, 201, good)
+        self.assertEqual(sorted(c.time_brackets for c in TuitionCard.objects.all()), [['AFTERNOON'], ['MORNING']])
+
+    def test_the_old_time_window_and_grade_details_are_not_stored(self):
+        row = {'subject': self.accounting.pk, 'cover': 'UNSURE', 'latest_grade': 'B', 'grade_basis': 'Mock exam', 'grade_month': '2026-11'}
+        resp = self.post(self.body(subjects=[row], time_from='15:00', time_to='18:00'))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        cs = CardSubject.objects.get()
+        self.assertEqual(cs.latest_grade, 'B')
+        self.assertFalse(hasattr(cs, 'grade_basis') or hasattr(cs, 'grade_month'))
+        self.assertFalse(hasattr(cs.card, 'time_from') or hasattr(cs.card, 'time_to'))
 
     def test_one_to_ten_subjects_without_duplicates(self):
         self.assertIn('subjects', self.post(self.body(subjects=[])).data)
@@ -227,15 +239,11 @@ class ValidationTests(Base):
         row['custom_topics'] = ['x' * 121]
         self.assertIn('custom_topics', self.subject_errors(self.post(self.body(subjects=[row]))))
 
-    def test_grade_basis_and_month_only_with_a_grade_and_a_recent_month(self):
-        row = {'subject': self.accounting.pk, 'cover': 'UNSURE', 'grade_basis': 'Mock exam'}
+    def test_latest_grade_is_optional_and_from_the_list(self):
+        row = {'subject': self.accounting.pk, 'cover': 'UNSURE', 'latest_grade': 'H'}
         self.assertIn('latest_grade', self.subject_errors(self.post(self.body(subjects=[row]))))
-        row = {'subject': self.accounting.pk, 'cover': 'UNSURE', 'latest_grade': 'B', 'grade_month': '2020-01'}
-        self.assertIn('grade_month', self.subject_errors(self.post(self.body(subjects=[row]))))
-        row['grade_month'] = '2026-13'
-        self.assertIn('grade_month', self.subject_errors(self.post(self.body(subjects=[row]))))
-        row['latest_grade'] = 'H'
-        self.assertIn('latest_grade', self.subject_errors(self.post(self.body(subjects=[row]))))
+        row['latest_grade'] = ''
+        self.assertEqual(self.post(self.body(subjects=[row])).status_code, 201)
 
     def test_wrong_types_are_refused(self):
         self.assertEqual(self.post(self.body(subjects='maths')).status_code, 400)
@@ -261,7 +269,14 @@ class SecurityTests(Base):
         self.post(self.body())
         data = self.client.get(CATALOG).data
         self.assertEqual(data['year_groups'], list(range(5, 14)))
-        self.assertEqual(set(data), {'year_groups', 'levels', 'form_token'})
+        self.assertEqual(set(data), {'year_groups', 'levels', 'time_brackets', 'form_token'})
+        self.assertEqual(
+            data['time_brackets'],
+            [
+                {'value': 'MORNING', 'label': 'Mornings', 'from': '08:00', 'to': '12:00'},
+                {'value': 'AFTERNOON', 'label': 'Afternoons', 'from': '12:00', 'to': '17:00'},
+            ],
+        )
         level = next(lv for lv in data['levels'] if lv['name'] == 'IGCSE')
         self.assertEqual(set(level), {'id', 'name', 'year_groups', 'subjects'})
         maths = next(s for s in level['subjects'] if s['name'] == 'Mathematics')
@@ -363,7 +378,14 @@ class StaffTests(Base):
         staff = self.as_(user(Role.ADMIN))
         data = staff.get(f'/api/tuition-cards/{self.card.pk}/').data
         self.assertEqual((data['student_name'], data['days'], data['place']), ('Thoko Phiri', [0, 2], 'EITHER'))
-        self.assertEqual((data['time_from'], data['time_to']), ('15:00:00', '18:00:00'))
+        self.assertEqual(
+            data['time_brackets'],
+            [
+                {'value': 'MORNING', 'label': 'Mornings', 'from': '08:00', 'to': '12:00'},
+                {'value': 'AFTERNOON', 'label': 'Afternoons', 'from': '12:00', 'to': '17:00'},
+            ],
+        )
+        self.assertNotIn('time_from', data)
         self.assertNotIn('source_ip_hash', data)
         maths = data['subjects'][0]
         self.assertEqual(maths['subject']['display_name'], 'IGCSE Mathematics')
@@ -372,7 +394,9 @@ class StaffTests(Base):
         self.assertTrue(maths['chapters'][0]['whole'])
         self.assertEqual([t['number'] for t in maths['chapters'][0]['topics']], ['1.1', '1.2', '1.3'])
         self.assertEqual(maths['custom_topics'], ['Bearings'])
-        self.assertEqual((maths['latest_grade'], maths['grade_basis']), ('C', 'Mock exam'))
+        self.assertEqual(maths['latest_grade'], 'C')
+        self.assertNotIn('grade_basis', maths)
+        self.assertNotIn('grade_month', maths)
         self.assertEqual(data['subjects'][1]['chapters'], [])
         self.assertEqual(staff.get('/api/tuition-cards/999999/').status_code, 404)
 
@@ -390,7 +414,10 @@ class StaffTests(Base):
         self.assertEqual(staff.delete(f'/api/tuition-cards/{self.card.pk}/').status_code, 405)
 
 
-class MonthWindowTests(TestCase):
-    def test_eighteen_months_back(self):
-        self.assertEqual(services.month_window(date(2026, 12, 1)), (date(2025, 6, 1), date(2026, 12, 1)))
-        self.assertEqual(services.month_window(date(2026, 3, 15)), (date(2024, 9, 1), date(2026, 3, 1)))
+class TimeBracketTests(TestCase):
+    def test_the_hours_come_from_one_constant(self):
+        from datetime import time as t
+
+        with mock.patch.dict(services.TIME_BRACKET_HOURS, {'MORNING': (t(7, 30), t(11, 0))}):
+            self.assertEqual(services.describe_brackets(['MORNING'])[0]['from'], '07:30')
+        self.assertEqual(services.describe_brackets(['NIGHT', 'AFTERNOON'])[0]['value'], 'AFTERNOON')

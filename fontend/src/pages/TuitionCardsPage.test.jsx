@@ -43,6 +43,16 @@ describe('TuitionCardsPage', () => {
     expect(screen.getByText('New')).toHaveClass('status-pill--card-new')
   })
 
+  it('shows the checklist link with Copy link and Send on WhatsApp above the list', async () => {
+    mockList.mockResolvedValue([])
+    renderPage()
+    expect(screen.getByRole('textbox', { name: 'Checklist link' })).toHaveValue(`${window.location.origin}/checklist`)
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Send on WhatsApp' })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/\?text=/))
+    expect(screen.queryByText(/From the topic checklist at/)).not.toBeInTheDocument()
+    expect(await screen.findByText('No new checklists.')).toBeInTheDocument()
+  })
+
   it('says when there are none, and when loading fails', async () => {
     mockList.mockResolvedValueOnce([])
     const { unmount } = renderPage()

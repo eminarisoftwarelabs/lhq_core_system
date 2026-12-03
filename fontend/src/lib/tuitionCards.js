@@ -7,22 +7,32 @@ export const COVER_LABELS = { SELECTED: 'Some topics', FULL: 'The whole course',
 export const RELATIONSHIP_LABELS = { MOTHER: 'Mother', FATHER: 'Father', GUARDIAN: 'Guardian', OTHER: 'Other' }
 
 const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** [0, 2, 4] -> "Mon, Wed, Fri" */
 export function daysText(days) {
   return (days ?? []).map((d) => DAY_SHORT[d]).join(', ')
 }
 
-/** '15:00:00' -> '15:00' */
-export function hhmm(value) {
-  return (value ?? '').slice(0, 5)
+/** [{label, from, to}] from the API -> "Mornings (08:00 to 12:00), Afternoons (12:00 to 17:00)" */
+export function bracketsText(brackets) {
+  return (brackets ?? []).map((b) => `${b.label} (${b.from} to ${b.to})`).join(', ')
 }
 
-/** "C (Mock exam, Nov 2026)" */
+/** The latest grade, or '' when none was given. */
 export function gradeText(subject) {
-  if (!subject.latest_grade) return ''
-  const month = subject.grade_month ? `${MONTHS[Number(subject.grade_month.slice(5, 7)) - 1]} ${subject.grade_month.slice(0, 4)}` : ''
-  const extra = [subject.grade_basis, month].filter(Boolean).join(', ')
-  return extra ? `${subject.latest_grade} (${extra})` : subject.latest_grade
+  return subject.latest_grade ?? ''
+}
+
+/** The public checklist link for this site: "<origin>/checklist". */
+export function checklistLink(origin) {
+  return `${origin.replace(/\/+$/, '')}/checklist`
+}
+
+export function shareMessage(link) {
+  return `Hello! Please fill in this short LHQ topic checklist so we know which subjects and topics you'd like help with. It takes about 3 minutes: ${link}`
+}
+
+/** WhatsApp's "choose a chat" link with the message filled in. */
+export function whatsAppUrl(link) {
+  return `https://wa.me/?text=${encodeURIComponent(shareMessage(link))}`
 }

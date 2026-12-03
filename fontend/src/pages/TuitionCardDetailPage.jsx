@@ -7,10 +7,10 @@ import { ApiError } from '../lib/apiClient'
 import { formatDateTime } from '../lib/dateWindow'
 import { errorText } from '../lib/sessions'
 import {
+  bracketsText,
   COVER_LABELS,
   daysText,
   gradeText,
-  hhmm,
   PAPER_LABELS,
   PLACE_LABELS,
   RELATIONSHIP_LABELS,
@@ -169,7 +169,7 @@ export function TuitionCardDetailPage() {
                 <Facts
                   rows={[
                     ['Days', daysText(card.days)],
-                    ['Time', `${hhmm(card.time_from)} to ${hhmm(card.time_to)}`],
+                    ['Time', bracketsText(card.time_brackets)],
                     ['Where', PLACE_LABELS[card.place]],
                   ]}
                 />

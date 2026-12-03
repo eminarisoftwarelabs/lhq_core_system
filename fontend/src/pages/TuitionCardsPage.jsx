@@ -2,6 +2,7 @@ import { ClipboardList } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CardStatusBadge } from '../components/onboarding/CardStatusBadge'
+import { ChecklistShare } from '../components/onboarding/ChecklistShare'
 import { tuitionCardsApi } from '../lib/api'
 import { formatDateTime } from '../lib/dateWindow'
 import { errorText } from '../lib/sessions'
@@ -30,6 +31,7 @@ export function TuitionCardsPage() {
 
   return (
     <div className="page">
+      <ChecklistShare />
       <section className="recent-enrollments directory-card" aria-label="Tuition cards">
         <div className="recent-enrollments__header">
           <div className="recent-enrollments__title">
@@ -37,7 +39,6 @@ export function TuitionCardsPage() {
             <h2>New tuition cards</h2>
             {cards && <span className="onboarding-section__count">{cards.length}</span>}
           </div>
-          <span className="recent-enrollments__date">From the topic checklist at /checklist</span>
         </div>
         {!cards && !error && <p className="recent-enrollments__status">Loading…</p>}
         {error && (

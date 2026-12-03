@@ -5,6 +5,10 @@ const topic = (id, chapter, number, name, extended_only = false) => ({ id, chapt
 export const CATALOG = {
   year_groups: [5, 6, 7, 8, 9, 10, 11, 12, 13],
   form_token: 'signed-token',
+  time_brackets: [
+    { value: 'MORNING', label: 'Mornings', from: '08:00', to: '12:00' },
+    { value: 'AFTERNOON', label: 'Afternoons', from: '12:00', to: '17:00' },
+  ],
   levels: [
     {
       id: 1,

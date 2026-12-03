@@ -2,13 +2,13 @@
 
 - catalog(): what the public form may offer (levels, subjects, topics).
 - form_token() / bot_reason(): the hidden bot check.
+- describe_brackets(): time brackets with their hours.
 - check_subjects(): the catalog rules a submission must follow.
 - submit_checklist(): saves a card with its subjects and notifies staff.
 - topics_by_chapter(): a card subject's topics for the staff view."""
 
 import logging
 import time
-from datetime import date
 
 from django.core import signing
 from django.core.cache import cache
@@ -19,11 +19,11 @@ from academics.models import Level, Subject, Topic
 from accounts.models import User
 from core.services import notify
 
-from .models import CHECKLIST_YEARS, CardSubject, Cover, Paper, TuitionCard
+from .models import CHECKLIST_YEARS, TIME_BRACKET_HOURS, CardSubject, Cover, Paper, TimeBracket, TuitionCard
 
 logger = logging.getLogger('onboarding.checklist')
 
-CATALOG_CACHE_KEY = 'onboarding:checklist-catalog:v1'
+CATALOG_CACHE_KEY = 'onboarding:checklist-catalog:v2'
 CATALOG_CACHE_SECONDS = 5 * 60
 
 # A human takes longer than this between opening the page and submitting.
@@ -33,7 +33,6 @@ TOKEN_SALT = 'onboarding.checklist.started'
 MAX_SUBJECTS = 10
 MAX_CUSTOM_TOPICS = 10
 CUSTOM_TOPIC_MAX_LENGTH = 120
-GRADE_MONTHS_BACK = 18
 
 STAFF_ROLES = ['ADMIN', 'OWNER', 'SYS_ADMIN']
 
@@ -87,7 +86,26 @@ def _build_catalog():
                 ],
             }
         )
-    return {'year_groups': CHECKLIST_YEARS, 'levels': out}
+    return {'year_groups': CHECKLIST_YEARS, 'levels': out, 'time_brackets': describe_brackets(TimeBracket.values)}
+
+
+def describe_brackets(values):
+    """[{value, label, from, to}] for the given TimeBracket values, hours
+    from TIME_BRACKET_HOURS ("08:00"). Unknown values are skipped."""
+    out = []
+    for value in values:
+        if value not in TIME_BRACKET_HOURS:
+            continue
+        start, end = TIME_BRACKET_HOURS[value]
+        out.append(
+            {
+                'value': value,
+                'label': TimeBracket(value).label,
+                'from': start.strftime('%H:%M'),
+                'to': end.strftime('%H:%M'),
+            }
+        )
+    return out
 
 
 def catalog():
@@ -121,13 +139,6 @@ def bot_reason(website, started_at, now=None):
 
 
 # -- validation ----------------------------------------------------------------
-
-
-def month_window(today=None):
-    """(earliest, latest) first-of-month dates a grade may be from."""
-    today = today or date.today()
-    index = today.year * 12 + today.month - 1 - GRADE_MONTHS_BACK
-    return date(index // 12, index % 12 + 1, 1), today.replace(day=1)
 
 
 def check_subjects(year, rows):
@@ -216,8 +227,6 @@ def submit_checklist(data, subjects, source_ip_hash=''):
             cover=row['cover'],
             custom_topics=row['custom_topics'],
             latest_grade=row['latest_grade'],
-            grade_basis=row['grade_basis'],
-            grade_month=row['grade_month'],
             note=row['note'],
             order=order,
         )

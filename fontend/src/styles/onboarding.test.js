@@ -44,6 +44,11 @@ describe('onboarding: colours come from tokens', () => {
     expect(decl('.checklist-page .field--required .field__label::after', 'content')).toBe("' *'")
   })
 
+  it('paints Send on WhatsApp with the contrast-checked WhatsApp tokens', () => {
+    expect(decl('.button.checklist-share__whatsapp', 'background')).toBe('var(--whatsapp-bg)')
+    expect(decl('.button.checklist-share__whatsapp', 'color')).toBe('var(--whatsapp-fg)')
+  })
+
   it('gives a New card the contrast-checked scheduled tone', () => {
     expect(decl('.status-pill--card-new', '--tone')).toBe('var(--status-scheduled)')
   })
@@ -66,12 +71,22 @@ describe('onboarding: fits a phone', () => {
     expect(decl('.checklist-main', 'grid-template-columns')).toBe('minmax(0, 1fr)')
   })
 
-  it('stacks two-column rows and the cover choices on a narrow phone', () => {
-    expect(decl('.checklist-grid,\n  .cover-options', 'grid-template-columns', '480px') ?? decl('.checklist-grid', 'grid-template-columns', '480px')).toBe('minmax(0, 1fr)')
+  it('stacks two-column rows on a narrow phone, keeping the three cover choices side by side', () => {
+    expect(decl('.checklist-grid', 'grid-template-columns', '480px')).toBe('minmax(0, 1fr)')
+    expect(decl('.checklist-cover__options', 'grid-template-columns')).toBe('repeat(3, minmax(0, 1fr))')
   })
 
   it('makes every tap target at least 48px tall', () => {
-    for (const selector of ['.checklist-page button.day-button', '.checklist-page button.topic-row', '.checklist-page button.choice-field,\nbutton.choice-field']) {
+    for (const selector of [
+      '.checklist-page button.day-button',
+      '.checklist-page button.topic-row',
+      '.checklist-page button.choice-field,\nbutton.choice-field',
+      '.checklist-page button.checklist-cover__option',
+      '.checklist-page button.checklist-cover-all__button',
+      '.checklist-page button.checklist-bracket',
+      '.checklist-page button.checklist-actions__next',
+      '.checklist-page button.checklist-actions__back',
+    ]) {
       const value = decl(selector, 'min-height') ?? rules.find((r) => r.selector.startsWith(selector.split(',')[0]))?.decls.find((d) => d.prop === 'min-height')?.value
       expect(parseInt(value, 10), selector).toBeGreaterThanOrEqual(48)
     }

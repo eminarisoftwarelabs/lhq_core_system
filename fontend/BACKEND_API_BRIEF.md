@@ -980,6 +980,10 @@ Feature 4 reviews and approves cards. Backend app: `onboarding`.
       "subjects": [{ "id": 10, "name": "Mathematics", "code": "0096", "has_paper": false,
         "topics": [{ "id": 101, "chapter": "Number", "number": "1.1", "name": "...", "extended_only": false, "order": 1 }] }] }
   ],
+  "time_brackets": [    // hours come from TIME_BRACKET_HOURS in onboarding/models.py
+    { "value": "MORNING", "label": "Mornings", "from": "08:00", "to": "12:00" },
+    { "value": "AFTERNOON", "label": "Afternoons", "from": "12:00", "to": "17:00" }
+  ],
   "form_token": "..."   // send back as started_at; fresh on every call
 }
 ```
@@ -1003,12 +1007,12 @@ subject's topics with a blank `chapter` are a flat list.
       "cover": "SELECTED",                   // SELECTED | FULL | UNSURE
       "topics": [301, 302],                  // SELECTED only; "All of a chapter" = all its topics
       "custom_topics": ["Bearings"],         // at most 10, each up to 120 characters
-      "latest_grade": "C",                   // A*, A..G, U or ""
-      "grade_basis": "Mock exam", "grade_month": "2026-11",   // only with a grade; last 18 months
+      "latest_grade": "C",                   // A*, A..G, U or "" (optional)
       "note": "" }
   ],
   "days": [0, 2],                            // 0 = Monday, at least one
-  "time_from": "15:00", "time_to": "18:00", "place": "EITHER",   // AT_LHQ | ONLINE | EITHER
+  "time_brackets": ["MORNING", "AFTERNOON"],  // MORNING | AFTERNOON, at least one, no duplicates
+  "place": "EITHER",                         // AT_LHQ | ONLINE | EITHER
   "notes": ""
 }
 ```
@@ -1022,7 +1026,9 @@ subject's topics with a blank `chapter` are a flat list.
   Topics must belong to the subject, Extended only topics are refused with
   Core, a subject must be active and offered for the year, SELECTED needs a
   topic or a typed topic, and FULL/UNSURE clear any topics sent. Phone: digits,
-  spaces and a leading +, 9 to 15 digits.
+  spaces and a leading +, 9 to 15 digits. `time_brackets` must hold one or
+  both of MORNING and AFTERNOON, each once; they are stored in that order.
+  There is no custom time window: exceptions go in `notes`.
 - `413` over 20 KB. `429` after 5 accepted submissions in an hour from one IP
   (only accepted ones count, so fixing mistakes never locks a parent out).
 - Never says whether a parent or student already exists.
@@ -1035,13 +1041,16 @@ Owner, System Admin) are notified: "New topic checklist: Thoko Phiri
 
 Tutors get 403, anonymous 401. Read only in this feature. List (newest first,
 unpaginated): `{id, number, status, student_name, year_group, subjects_count,
-parent_name, parent_phone, submitted_at}`. Detail: every field above plus
+parent_name, parent_phone, submitted_at}`. Detail: every field above (with
+`time_brackets` as `[{value, label, from, to}]`, as in the catalog) plus
 `subjects: [{id, subject: {id, name, code, level_name, display_name,
 has_paper}, paper, cover, chapters: [{chapter, whole, topics: [{id, number,
-name, extended_only}]}], custom_topics, latest_grade, grade_basis,
-grade_month, note}]`. `whole` is true when every topic of a named chapter the
+name, extended_only}]}], custom_topics, latest_grade, note}]`. `whole` is true when every topic of a named chapter the
 paper allows is ticked ("Whole chapter").
 
-UI: `/checklist` (public), `/tuition-cards` and `/tuition-cards/:id` (staff,
-sidebar under an Onboarding heading next to Enquiries).
+UI: `/checklist` (public, one step per screen: Parent, Student, Subjects,
+Topics, When and where, Review), `/tuition-cards` and `/tuition-cards/:id`
+(staff, sidebar under an Onboarding heading next to Enquiries). The Tuition
+cards page shows the checklist link (`<origin>/checklist`) with Copy link and
+Send on WhatsApp.
 

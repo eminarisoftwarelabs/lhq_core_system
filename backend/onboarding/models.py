@@ -4,6 +4,8 @@ A submission is saved as a TuitionCard with status NEW and one CardSubject
 per subject. Nothing else is created here: Feature 4 reviews a card and,
 on approval, numbers it and creates or links the Parent and Student."""
 
+from datetime import time
+
 from django.db import models
 
 from clients.models import YEAR_GROUP_CHOICES, Guardianship
@@ -38,18 +40,19 @@ class Cover(models.TextChoices):
 
 GRADE_CHOICES = [(g, g) for g in ['A*', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'U']]
 
-GRADE_BASIS_CHOICES = [
-    (b, b)
-    for b in [
-        'End of term results',
-        'Mid-term results',
-        'Mock exam',
-        'Class test',
-        'School report',
-        'Checkpoint results',
-        'My own estimate',
-    ]
-]
+
+
+class TimeBracket(models.TextChoices):
+    MORNING = 'MORNING', 'Mornings'
+    AFTERNOON = 'AFTERNOON', 'Afternoons'
+
+
+# The hours behind each bracket, in one place: the staff view shows them and
+# later tutor matching will use them. Change the hours here only.
+TIME_BRACKET_HOURS = {
+    TimeBracket.MORNING: (time(8, 0), time(12, 0)),
+    TimeBracket.AFTERNOON: (time(12, 0), time(17, 0)),
+}
 
 
 class TuitionCard(models.Model):
@@ -70,8 +73,8 @@ class TuitionCard(models.Model):
 
     # Weekday numbers, 0 = Monday ... 6 = Sunday, sorted.
     days = models.JSONField(default=list)
-    time_from = models.TimeField()
-    time_to = models.TimeField()
+    # TimeBracket values, at least one, in TimeBracket order.
+    time_brackets = models.JSONField(default=list)
     place = models.CharField(max_length=20, choices=Place.choices)
     notes = models.TextField(max_length=1000, blank=True)
 
@@ -106,9 +109,6 @@ class CardSubject(models.Model):
     # Topics the parent typed that are not on the list (at most 10).
     custom_topics = models.JSONField(default=list, blank=True)
     latest_grade = models.CharField(max_length=2, choices=GRADE_CHOICES, blank=True)
-    grade_basis = models.CharField(max_length=40, choices=GRADE_BASIS_CHOICES, blank=True)
-    # First of the month the grade is from.
-    grade_month = models.DateField(null=True, blank=True)
     note = models.TextField(max_length=500, blank=True)
     order = models.PositiveSmallIntegerField(default=0)
 

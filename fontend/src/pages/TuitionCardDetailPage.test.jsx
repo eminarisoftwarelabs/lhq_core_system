@@ -27,8 +27,10 @@ const CARD = {
   school: 'Bishop Mackenzie',
   exam_series: 'May/June 2027',
   days: [0, 2],
-  time_from: '15:00:00',
-  time_to: '18:00:00',
+  time_brackets: [
+    { value: 'MORNING', label: 'Mornings', from: '08:00', to: '12:00' },
+    { value: 'AFTERNOON', label: 'Afternoons', from: '12:00', to: '17:00' },
+  ],
   place: 'EITHER',
   notes: 'Away the last week of December.',
   submitted_at: '2026-12-01T09:30:00+02:00',
@@ -44,8 +46,6 @@ const CARD = {
       ],
       custom_topics: ['Bearings'],
       latest_grade: 'C',
-      grade_basis: 'Mock exam',
-      grade_month: '2026-11-01',
       note: 'Struggles with algebra',
     },
     {
@@ -56,8 +56,6 @@ const CARD = {
       chapters: [],
       custom_topics: [],
       latest_grade: '',
-      grade_basis: '',
-      grade_month: null,
       note: '',
     },
   ],
@@ -90,12 +88,15 @@ describe('TuitionCardDetailPage', () => {
     expect(parent).toHaveTextContent('Mother')
     expect(parent).toHaveTextContent('+265 991 234 567')
     expect(parent).not.toHaveTextContent('Email')
-    expect(screen.getByRole('region', { name: 'Availability' })).toHaveTextContent('DaysMon, WedTime15:00 to 18:00WhereEither')
+    expect(screen.getByRole('region', { name: 'Availability' })).toHaveTextContent(
+      'DaysMon, WedTimeMornings (08:00 to 12:00), Afternoons (12:00 to 17:00)WhereEither',
+    )
     expect(screen.getByText('Away the last week of December.')).toBeInTheDocument()
 
     const maths = screen.getByRole('region', { name: 'IGCSE Mathematics' })
     expect(maths).toHaveTextContent('Core')
-    expect(maths).toHaveTextContent('C (Mock exam, Nov 2026)')
+    expect(within(maths).getByText('C')).toBeInTheDocument()
+    expect(maths).not.toHaveTextContent('Mock exam')
     expect(maths).toHaveTextContent('Some topics')
     expect(within(maths).getByText('Whole chapter')).toBeInTheDocument()
     expect(within(maths).queryByText('Number 1')).not.toBeInTheDocument()

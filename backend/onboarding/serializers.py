@@ -7,12 +7,12 @@ from clients.models import Guardianship
 from . import services
 from .models import (
     CHECKLIST_YEARS,
-    GRADE_BASIS_CHOICES,
     GRADE_CHOICES,
     CardSubject,
     Cover,
     Paper,
     Place,
+    TimeBracket,
     TuitionCard,
 )
 
@@ -33,32 +33,10 @@ class CardSubjectInput(serializers.Serializer):
         child=CustomTopicField(), required=False, default=list, max_length=services.MAX_CUSTOM_TOPICS
     )
     latest_grade = serializers.ChoiceField(choices=GRADE_CHOICES, required=False, allow_blank=True, default='')
-    grade_basis = serializers.ChoiceField(choices=GRADE_BASIS_CHOICES, required=False, allow_blank=True, default='')
-    # "YYYY-MM"; stored as the first of that month.
-    grade_month = serializers.RegexField(r'^\d{4}-(0[1-9]|1[0-2])$', required=False, allow_blank=True, default='')
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
 
     def validate_custom_topics(self, value):
         return list(dict.fromkeys(t.strip() for t in value if t.strip()))
-
-    def validate(self, attrs):
-        month = attrs['grade_month']
-        if not attrs['latest_grade']:
-            if attrs['grade_basis'] or month:
-                raise serializers.ValidationError({'latest_grade': ['Choose the grade first.']})
-            attrs['grade_month'] = None
-            return attrs
-        if month:
-            from datetime import date
-
-            first = date(int(month[:4]), int(month[5:]), 1)
-            earliest, latest = services.month_window()
-            if not earliest <= first <= latest:
-                raise serializers.ValidationError({'grade_month': ['Choose a month from the last 18 months.']})
-            attrs['grade_month'] = first
-        else:
-            attrs['grade_month'] = None
-        return attrs
 
 
 class ChecklistSubmitSerializer(serializers.Serializer):
@@ -87,8 +65,12 @@ class ChecklistSubmitSerializer(serializers.Serializer):
     days = serializers.ListField(
         child=serializers.IntegerField(min_value=0, max_value=6), min_length=1, max_length=7, allow_empty=False
     )
-    time_from = serializers.TimeField()
-    time_to = serializers.TimeField()
+    time_brackets = serializers.ListField(
+        child=serializers.ChoiceField(choices=TimeBracket.choices),
+        min_length=1,
+        max_length=len(TimeBracket.choices),
+        allow_empty=False,
+    )
     place = serializers.ChoiceField(choices=Place.choices)
     notes = serializers.CharField(max_length=1000, required=False, allow_blank=True, default='')
 
@@ -102,9 +84,12 @@ class ChecklistSubmitSerializer(serializers.Serializer):
     def validate_days(self, value):
         return sorted(set(value))
 
+    def validate_time_brackets(self, value):
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError('Each time can be chosen only once.')
+        return [b for b in TimeBracket.values if b in value]
+
     def validate(self, attrs):
-        if attrs['time_from'] >= attrs['time_to']:
-            raise serializers.ValidationError({'time_to': ['Must be after the start time.']})
         if len({row['subject'] for row in attrs['subjects']}) != len(attrs['subjects']):
             raise serializers.ValidationError({'subjects': ['Each subject can be listed only once.']})
         subjects, errors = services.check_subjects(attrs['year_group'], attrs['subjects'])
@@ -150,8 +135,6 @@ class CardSubjectSerializer(serializers.ModelSerializer):
             'chapters',
             'custom_topics',
             'latest_grade',
-            'grade_basis',
-            'grade_month',
             'note',
         ]
         read_only_fields = fields
@@ -173,6 +156,7 @@ class CardSubjectSerializer(serializers.ModelSerializer):
 
 class TuitionCardDetailSerializer(serializers.ModelSerializer):
     subjects = CardSubjectSerializer(many=True, read_only=True)
+    time_brackets = serializers.SerializerMethodField()
 
     class Meta:
         model = TuitionCard
@@ -189,11 +173,13 @@ class TuitionCardDetailSerializer(serializers.ModelSerializer):
             'school',
             'exam_series',
             'days',
-            'time_from',
-            'time_to',
+            'time_brackets',
             'place',
             'notes',
             'subjects',
             'submitted_at',
         ]
         read_only_fields = fields
+
+    def get_time_brackets(self, obj):
+        return services.describe_brackets(obj.time_brackets)
