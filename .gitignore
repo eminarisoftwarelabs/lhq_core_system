@@ -1,2 +1,5 @@
 .DS_Store
 .claude/settings.local.json
+
+# Feature briefs live on disk only, never in git.
+build-plan/

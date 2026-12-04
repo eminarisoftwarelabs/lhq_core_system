@@ -2,8 +2,8 @@
   /* -- Brand palette ---------------------------------------------------- */
   /* LHQ's own colors, from Wanangwa's Quotes & Invoices tool. Components do
      not read these directly: they read the semantic tokens below, which map
-     onto the brand per theme. --brand-whatsapp is reserved for WhatsApp send
-     actions in a later task. */
+     onto the brand per theme. --brand-whatsapp is the WhatsApp brand green;
+     buttons read --whatsapp-* below. */
   --brand-navy: #073763;
   --brand-navy-hover: #0a4a85;
   --brand-gold: #f4b223;
@@ -73,6 +73,12 @@
   --selected-hover-bg: var(--brand-navy-hover);
   --selected-fg: #ffffff;
 
+  /* "Send on WhatsApp": WhatsApp green, a shade deeper than the brand
+     green so white text passes 4.5:1. Same in both themes. */
+  --whatsapp-bg: #157a42;
+  --whatsapp-hover-bg: #106636;
+  --whatsapp-fg: #ffffff;
+
   /* The top bar is navy in both themes, so it carries its own text and
      hover colors instead of borrowing the page's. */
   --header-bg: var(--brand-navy);
@@ -90,6 +96,28 @@
   /* Brand accent for decoration (not actions): gold with navy on it. */
   --accent: var(--brand-gold);
   --accent-fg: var(--brand-navy);
+
+  /* -- Parents' topic checklist (/checklist) ---------------------------- */
+  /* The public form is read by parents on phones, not by staff at a desk,
+     so it has its own quieter look: warm paper, ink text, a serif for
+     headings, and navy only for what is chosen or what to press next.
+     .checklist-page maps the app's semantic tokens onto these. */
+  --form-paper: #f6f3ec;
+  --form-field: #ffffff;
+  --form-wash: #ece6da;
+  --form-ink: var(--brand-ink);
+  --form-ink-soft: #565d6b;
+  --form-rule: #dcd4c4;
+  --form-field-line: #8c8577;
+  --form-accent: var(--brand-navy);
+  --form-accent-hover: var(--brand-navy-hover);
+  --form-accent-fg: #ffffff;
+  --form-accent-tint: #e3eaf3;
+  --form-mark: var(--brand-gold);
+  --form-danger: #a4271a;
+  --form-logo-plate: transparent;
+  --font-form-body: 'Source Sans 3', 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-form-display: 'Public Sans', 'Source Sans 3', system-ui, sans-serif;
 
   --font-primary:
     'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -187,6 +215,19 @@
     --header-fg-muted: rgba(255, 255, 255, 0.8);
     --header-hover-bg: rgba(255, 255, 255, 0.1);
     --header-focus-ring: var(--brand-gold);
+    --form-paper: #10161f;
+    --form-field: #172030;
+    --form-wash: #1d2838;
+    --form-ink: #ede8de;
+    --form-ink-soft: #a9adb3;
+    --form-rule: #2b3646;
+    --form-field-line: #6b7789;
+    --form-accent: #9cc2ee;
+    --form-accent-hover: #b6d3f4;
+    --form-accent-fg: #0b1a2c;
+    --form-accent-tint: #1c2c42;
+    --form-danger: #f3a196;
+    --form-logo-plate: #ffffff;
   }
 }
 
@@ -241,6 +282,19 @@
   --header-fg-muted: rgba(255, 255, 255, 0.8);
   --header-hover-bg: rgba(255, 255, 255, 0.1);
   --header-focus-ring: var(--brand-gold);
+  --form-paper: #10161f;
+  --form-field: #172030;
+  --form-wash: #1d2838;
+  --form-ink: #ede8de;
+  --form-ink-soft: #a9adb3;
+  --form-rule: #2b3646;
+  --form-field-line: #6b7789;
+  --form-accent: #9cc2ee;
+  --form-accent-hover: #b6d3f4;
+  --form-accent-fg: #0b1a2c;
+  --form-accent-tint: #1c2c42;
+  --form-danger: #f3a196;
+  --form-logo-plate: #ffffff;
 
   color-scheme: dark;
 }
@@ -899,7 +953,8 @@ legend {
     padding: 0;
   }
 
-  .sidebar--collapsed .nav-item__label {
+  .sidebar--collapsed .nav-item__label,
+  .sidebar--collapsed .nav-heading {
     display: none;
   }
 
@@ -966,6 +1021,17 @@ legend {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* A small group heading in the sidebar (navigation.js `group`). */
+.nav-heading {
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-3);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .nav-item {
@@ -3001,6 +3067,10 @@ legend {
 .status-pill--approved { --tone: var(--status-held); }
 .status-pill--rejected { --tone: var(--status-not-held); }
 .status-pill--withdrawn { --tone: var(--status-cancelled); }
+/* Tuition cards: New waits for review, so it takes the scheduled blue. */
+.status-pill--card-new { --tone: var(--status-scheduled); }
+.status-pill--card-approved { --tone: var(--status-held); }
+.status-pill--card-rejected { --tone: var(--status-not-held); }
 
 /* -- Session dialog ---------------------------------------------------------- */
 .tt-dialog__backdrop {
@@ -6883,4 +6953,1213 @@ fieldset.teaching-form__fields {
     flex: 1 1 auto;
     justify-content: center;
   }
+}
+
+/* -- Public topic checklist (/checklist) ------------------------------------- */
+/* Parents fill this in on a phone. It reads like a well-made paper form:
+   warm paper, ink text, a serif for headings, one readable sans for
+   everything else, plain rules instead of cards, and navy kept for what
+   is chosen and the next step. Every app token is remapped to the
+   --form-* palette here, so shared controls follow along. */
+.checklist-page {
+  --bg-page: var(--form-paper);
+  --bg-surface: var(--form-field);
+  --bg-surface-muted: var(--form-wash);
+  --bg-field: var(--form-field);
+  --bg-field-focus: var(--form-field);
+  --text-primary: var(--form-ink);
+  --text-secondary: var(--form-ink-soft);
+  --border-default: var(--form-rule);
+  --border-strong: var(--form-field-line);
+  --danger: var(--form-danger);
+  --danger-bg: transparent;
+  --selected-bg: var(--form-accent);
+  --selected-hover-bg: var(--form-accent-hover);
+  --selected-fg: var(--form-accent-fg);
+  --button-primary-bg: var(--form-accent);
+  --button-primary-hover-bg: var(--form-accent-hover);
+  --button-primary-fg: var(--form-accent-fg);
+  --focus-ring: var(--form-accent);
+  --radius-input: 6px;
+  --radius-button: 6px;
+  --radius-container: 10px;
+
+  min-height: 100svh;
+  border-top: 4px solid var(--form-mark);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-form-body);
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+.checklist-page h1,
+.checklist-page h2,
+.checklist-page h3 {
+  font-family: var(--font-form-display);
+  font-weight: 300;
+  letter-spacing: -0.015em;
+}
+
+.checklist-page button {
+  font-weight: 600;
+}
+
+.checklist-header {
+  padding: var(--space-4) var(--space-4) 0;
+  padding-top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+}
+
+.checklist-header__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 600px;
+  margin: 0 auto;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.checklist-header__logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--form-logo-plate);
+}
+
+.checklist-header__logo img {
+  display: block;
+  width: auto;
+  height: 34px;
+}
+
+.checklist-header__text {
+  min-width: 0;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border-default);
+}
+
+.checklist-header h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.checklist-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.checklist-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.checklist-footer {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* No card: the step sits on the paper, like a page of a form. */
+.checklist-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.checklist-panel h2 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+/* Full-width fields with big tap targets on a phone. */
+.checklist-page input,
+.checklist-page textarea {
+  max-width: none;
+  min-height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-field);
+  font-size: 16px;
+}
+
+.checklist-page textarea {
+  min-height: 0;
+  line-height: 1.45;
+}
+
+.checklist-page input::placeholder,
+.checklist-page textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+.checklist-page input:focus-visible,
+.checklist-page textarea:focus-visible {
+  border-color: var(--focus-ring);
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+.checklist-page label,
+.checklist-page .field__label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The choice fields' labels carry the required star too. */
+.checklist-page .field--required .field__label::after {
+  content: ' *';
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.checklist-page .field--required > label::after {
+  content: ' *';
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.checklist-page .field {
+  margin: 0;
+}
+
+.checklist-page .field-error {
+  margin: 6px 0 0;
+  padding: 0;
+  background: none;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.checklist-page .form-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-style: normal;
+}
+
+.checklist-page .form-error {
+  padding: var(--space-3);
+  border-left: 3px solid var(--danger);
+  background: none;
+  color: var(--danger);
+}
+
+.checklist-page .form-error p {
+  margin: 0;
+}
+
+.checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.checklist-subject {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+
+.checklist-subject__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-form-display);
+  font-size: 19px;
+  font-weight: 300;
+}
+
+.checklist-subject__name small,
+.choice-sheet__label small {
+  color: var(--text-secondary);
+  font-family: var(--font-form-body);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -- A field that opens a bottom sheet (ChoiceSheet) -- */
+.checklist-page button.choice-field,
+button.choice-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 400;
+  text-align: left;
+}
+
+button.choice-field:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-field);
+}
+
+button.choice-field--empty {
+  color: var(--text-secondary);
+}
+
+button.choice-field--invalid {
+  border-color: var(--danger);
+}
+
+button.choice-field:focus-visible {
+  border-color: var(--focus-ring);
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+.choice-field__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice-sheet__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, var(--shadow-color) 45%, transparent);
+}
+
+.choice-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 80svh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  animation: choice-sheet-up 180ms ease-out;
+}
+
+.choice-sheet:focus {
+  outline: none;
+}
+
+@keyframes choice-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.choice-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.choice-sheet__head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.choice-sheet__head .icon-button {
+  color: var(--text-secondary);
+}
+
+.choice-sheet__list {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.choice-sheet__list li + li {
+  border-top: 1px solid var(--border-default);
+}
+
+.choice-sheet button.choice-sheet__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.choice-sheet button.choice-sheet__option:hover {
+  background: var(--bg-surface-muted);
+}
+
+.choice-sheet button.choice-sheet__option--on {
+  background: transparent;
+  color: var(--selected-bg);
+  font-weight: 600;
+}
+
+.choice-sheet__label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.choice-sheet__box {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-field);
+}
+
+.choice-sheet__option--on .choice-sheet__box {
+  border-color: var(--selected-bg);
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+
+.choice-sheet__foot {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+
+.choice-sheet__foot button {
+  width: 100%;
+  min-height: 52px;
+}
+
+@media (min-width: 768px) {
+  .choice-sheet__backdrop {
+    align-items: center;
+  }
+
+  .choice-sheet {
+    max-width: 440px;
+    max-height: 70vh;
+    border-radius: var(--radius-container);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice-sheet {
+    animation: none;
+  }
+}
+
+/* -- Topics: a ruled list with tick boxes -- */
+.topic-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.topic-picker__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.topic-picker .form-note {
+  margin: 0;
+}
+
+.topic-picker__list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.checklist-page button.topic-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.checklist-page .topic-picker__list > :last-child > button.topic-row:last-child,
+.checklist-page .topic-picker__list > button.topic-row:last-child {
+  border-bottom: 0;
+}
+
+.checklist-page button.topic-row:hover {
+  background: var(--bg-surface-muted);
+}
+
+.checklist-page button.topic-row--chapter {
+  font-weight: 600;
+}
+
+.checklist-page button.topic-row--sub {
+  padding-left: var(--space-6);
+}
+
+.checklist-page button.topic-row--all {
+  font-weight: 600;
+}
+
+.topic-row__number {
+  flex-shrink: 0;
+  min-width: 2.4em;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.topic-row__name {
+  flex: 1;
+  min-width: 0;
+}
+
+.topic-row__count {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.topic-row__chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.topic-row--chapter[aria-expanded='true'] .topic-row__chevron {
+  transform: rotate(180deg);
+}
+
+.topic-row__extended {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.topic-chapter__topics {
+  border-bottom: 1px solid var(--border-default);
+  background: color-mix(in srgb, var(--bg-surface-muted) 45%, transparent);
+}
+
+.topic-tick {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-field);
+}
+
+.topic-tick--all {
+  border-color: var(--selected-bg);
+  background: var(--selected-bg);
+}
+
+.topic-tick--all::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  margin-top: -2px;
+  border: solid var(--selected-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.topic-tick--some {
+  border-color: var(--selected-bg);
+}
+
+.topic-tick--some::after {
+  content: '';
+  width: 10px;
+  height: 2px;
+  background: var(--selected-bg);
+}
+
+.topic-custom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.topic-custom li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-field);
+  font-size: 15px;
+}
+
+.topic-custom .icon-button {
+  width: 32px;
+  height: 32px;
+  color: var(--text-secondary);
+}
+
+.topic-custom__add {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.topic-custom__add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.checklist-page .topic-custom__add .button--secondary {
+  min-height: 48px;
+}
+
+/* -- When and where -- */
+.day-buttons {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.checklist-page button.day-button {
+  min-height: 48px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.checklist-page button.day-button:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-field);
+}
+
+.checklist-page button.day-button[aria-pressed='true'] {
+  border-color: var(--selected-bg);
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+
+/* Never seen by people; still in the DOM for bots to fill in. */
+.checklist-honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.checklist-thanks {
+  padding: var(--space-6) 0;
+}
+
+.checklist-thanks h2 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.checklist-thanks p {
+  margin: 0;
+  font-size: 18px;
+}
+
+.checklist-thanks button {
+  align-self: flex-start;
+  min-height: 52px;
+  padding: 0 var(--space-6);
+}
+
+@media (max-width: 480px) {
+  .checklist-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* -- Step flow: progress, actions, topics, times, review -- */
+.checklist-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checklist-progress__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.checklist-progress__text b {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.checklist-progress__track {
+  display: block;
+  height: 3px;
+  background: var(--border-default);
+}
+
+.checklist-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--selected-bg);
+  transition: width var(--transition-base);
+}
+
+.checklist-step h2:focus {
+  outline: none;
+}
+
+.checklist-step__count {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.checklist-step__topics:focus {
+  outline: none;
+}
+
+/* Back and Next stay in reach at the bottom of a phone screen. */
+.checklist-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-page);
+}
+
+.checklist-actions__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.checklist-actions__buttons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.checklist-page button.checklist-actions__back {
+  flex: 0 0 auto;
+  min-height: 52px;
+  padding: 0 var(--space-6);
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.checklist-page button.checklist-actions__back:hover {
+  border-color: var(--text-primary);
+  background: transparent;
+}
+
+.checklist-page button.checklist-actions__next {
+  flex: 1;
+  min-height: 52px;
+  font-size: 17px;
+}
+
+/* Topics: one row per subject, three choices each. */
+.checklist-cover-all {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.checklist-page button.checklist-cover-all__button {
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.checklist-page button.checklist-cover-all__button:hover {
+  border-color: var(--text-primary);
+  background: transparent;
+}
+
+.checklist-page button.checklist-cover-all__button[aria-pressed='true'] {
+  border-color: var(--selected-bg);
+  background: var(--form-accent-tint);
+  color: var(--text-primary);
+}
+
+.checklist-cover-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-default);
+  list-style: none;
+}
+
+.checklist-cover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.checklist-cover--invalid .checklist-cover__options {
+  border-color: var(--danger);
+}
+
+.checklist-cover .field-error {
+  margin: 0;
+}
+
+.checklist-cover__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-form-display);
+  font-size: 18px;
+  font-weight: 300;
+}
+
+.checklist-cover__name small {
+  color: var(--text-secondary);
+  font-family: var(--font-form-body);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* Three boxes joined into one row, like tick boxes on a printed form. */
+.checklist-cover__options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-field);
+  overflow: hidden;
+}
+
+.checklist-cover__options:focus {
+  outline: none;
+}
+
+.checklist-page button.checklist-cover__option {
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.checklist-page button.checklist-cover__option + button.checklist-cover__option {
+  border-left: 1px solid var(--border-strong);
+}
+
+.checklist-page button.checklist-cover__option:hover {
+  background: var(--bg-surface-muted);
+}
+
+.checklist-page button.checklist-cover__option[aria-checked='true'] {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 600;
+}
+
+/* Times: Morning and Afternoon. */
+.checklist-brackets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.checklist-brackets:focus {
+  outline: none;
+}
+
+.checklist-brackets + .form-note,
+.checklist-brackets + .field-error {
+  margin-top: var(--space-2);
+}
+
+.checklist-page button.checklist-bracket {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.checklist-bracket__label {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.checklist-page button.checklist-bracket small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.checklist-page button.checklist-bracket:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-field);
+}
+
+.checklist-page button.checklist-bracket[aria-pressed='true'] {
+  border-color: var(--selected-bg);
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+
+.checklist-page button.checklist-bracket[aria-pressed='true'] small {
+  color: var(--selected-fg);
+}
+
+/* Review: one ruled block per step, each with Edit. */
+.checklist-review {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-strong);
+}
+
+.checklist-review__section {
+  padding: var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 16px;
+}
+
+.checklist-review__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.checklist-review__head h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.checklist-page button.checklist-review__edit,
+.checklist-page button.checklist-review__inline-edit {
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--selected-bg);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.checklist-page button.checklist-review__edit:hover,
+.checklist-page button.checklist-review__inline-edit:hover {
+  background: transparent;
+  text-decoration-thickness: 2px;
+}
+
+.checklist-page button.checklist-review__inline-edit {
+  min-height: 40px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.checklist-review__rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.checklist-review__rows > div {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.checklist-review__rows dt {
+  color: var(--text-secondary);
+}
+
+.checklist-review__rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.checklist-review__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist-review__list b {
+  font-weight: 600;
+}
+
+.checklist-review__topics {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* -- Staff: share the checklist link -- */
+.checklist-share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-container-lg);
+  background: var(--bg-surface);
+}
+
+.checklist-share__intro {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.checklist-share__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+.checklist-share h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.checklist-share p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.checklist-share__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.checklist-share__link {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 15px;
+}
+
+.checklist-share__buttons {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.checklist-share__buttons > * {
+  flex: 0 1 auto;
+}
+
+.button.checklist-share__whatsapp {
+  border-color: var(--whatsapp-bg);
+  background: var(--whatsapp-bg);
+  color: var(--whatsapp-fg);
+}
+
+.button.checklist-share__whatsapp:hover {
+  border-color: var(--whatsapp-hover-bg);
+  background: var(--whatsapp-hover-bg);
+}
+
+.checklist-share .checklist-share__status {
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--success);
+  font-size: 13px;
+}
+
+.checklist-share .checklist-share__status:empty {
+  display: none;
+}
+
+/* -- Staff: tuition cards -- */
+.card-row__when {
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.card-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-3);
+}
+
+.card-block h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.card-facts__row {
+  display: contents;
+}
+
+.card-subject {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+
+.card-subject__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 16px;
+}
+
+.card-subject__name small {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.card-chapters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-chapters__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 650;
+}
+
+.card-chapters__topics {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-6);
+  font-size: 14px;
+}
+
+.card-chapters__number {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-chapters__extended {
+  color: var(--text-secondary);
+}
+
+.card-subject__note {
+  margin: 0;
 }

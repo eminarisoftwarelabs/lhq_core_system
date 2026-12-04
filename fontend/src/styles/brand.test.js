@@ -131,6 +131,8 @@ describe('brand token pairs stay readable', () => {
     ['primary button hover', '--button-primary-fg', '--button-primary-hover-bg', 4.5],
     ['selected option', '--selected-fg', '--selected-bg', 4.5],
     ['selected option hover', '--selected-fg', '--selected-hover-bg', 4.5],
+    ['WhatsApp button', '--whatsapp-fg', '--whatsapp-bg', 4.5],
+    ['WhatsApp button hover', '--whatsapp-fg', '--whatsapp-hover-bg', 4.5],
     ['danger text on panel', '--danger', '--bg-surface', 4.5],
     ['header text', '--header-fg', '--header-bg', 4.5],
     ['header icon', '--header-fg-muted', '--header-bg', 4.5],

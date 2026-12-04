@@ -25,7 +25,8 @@ class LevelModelTests(TestCase):
         self.assertEqual(
             [(level.name, level.year_groups) for level in Level.objects.all()],
             [
-                ('Primary (Year 6)', [6]),
+                # Year 5 uses the Primary subjects (migration 0011).
+                ('Primary (Year 6)', [5, 6]),
                 ('Lower Secondary (Years 7 to 9)', [7, 8, 9]),
                 ('IGCSE', [10, 11]),
                 ('A Level', [12, 13]),

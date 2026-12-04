@@ -205,3 +205,16 @@ export const billingApi = {
 export const overviewApi = {
   get: (period) => apiFetch(`/overview/${toQuery({ period })}`),
 }
+
+// The public topic checklist (no login): the catalog it offers, and the
+// submission. Never sent with the signed-in user's token.
+export const checklistApi = {
+  catalog: () => apiFetch('/public/checklist/catalog/', { skipAuth: true }),
+  submit: (payload) => apiFetch('/public/checklist/', { method: 'POST', body: payload, skipAuth: true }),
+}
+
+// Staff: the tuition cards parents' checklists became (read only for now).
+export const tuitionCardsApi = {
+  list: (params = {}) => apiFetch(`/tuition-cards/${toQuery(params)}`),
+  get: (id) => apiFetch(`/tuition-cards/${id}/`),
+}

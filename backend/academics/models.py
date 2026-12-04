@@ -21,7 +21,8 @@ class School(models.Model):
 # Levels the centre teaches, seeded by academics/migrations/0006. Names
 # are what seed_cambridge_topics maps the topics file's level keys onto.
 SEEDED_LEVELS = [
-    ('Primary (Year 6)', [6]),
+    # Year 5 uses the Primary (Year 6) subjects and topics (the checklist).
+    ('Primary (Year 6)', [5, 6]),
     ('Lower Secondary (Years 7 to 9)', [7, 8, 9]),
     ('IGCSE', [10, 11]),
     ('A Level', [12, 13]),
