@@ -4,6 +4,7 @@ import { ChoiceSheet } from '../components/checklist/ChoiceSheet'
 import { TopicPicker } from '../components/checklist/TopicPicker'
 import { checklistApi } from '../lib/api'
 import { ApiError } from '../lib/apiClient'
+import { OTHER_SCHOOL, pickSchool, schoolChoice, schoolOptions } from '../lib/schools'
 import {
   blankChecklist,
   blankSubject,
@@ -86,13 +87,12 @@ function serverMessages(err) {
 }
 
 /** The step's heading; focused on each step change so it is read out. */
-function StepTitle({ headingRef, children, lead }) {
+function StepTitle({ headingRef, children }) {
   return (
     <>
       <h2 id="checklist-step-title" ref={headingRef} tabIndex={-1}>
         {children}
       </h2>
-      {lead && <p className="checklist-step__lead">{lead}</p>}
     </>
   )
 }
@@ -316,7 +316,7 @@ export function ChecklistPage() {
   if (step === 'parent') {
     body = (
       <>
-        <StepTitle headingRef={heading} lead="So LHQ can contact you about tutors and times.">About you</StepTitle>
+        <StepTitle headingRef={heading}>About you</StepTitle>
         <TextField
           id="parent-name"
           label="Your name"
@@ -407,19 +407,35 @@ export function ChecklistPage() {
             />
           </div>
         </div>
-        <TextField
-          id="student-school"
-          label="School"
-          maxLength={150}
-          value={form.student.school}
-          onChange={(e) => set('student', { school: e.target.value })}
-        />
+        <div className="field">
+          <span className="field__label">School</span>
+          <ChoiceSheet
+            id="student-school-pick"
+            label="School"
+            title="Which school?"
+            options={schoolOptions()}
+            value={schoolChoice(form.student)}
+            placeholder="Choose the school"
+            onChange={(value) => set('student', pickSchool(value, form.student))}
+          />
+        </div>
+        {schoolChoice(form.student) === OTHER_SCHOOL && (
+          <TextField
+            id="student-school"
+            label="School's name"
+            maxLength={150}
+            autoComplete="off"
+            autoFocus={form.student.schoolOther && !form.student.school}
+            value={form.student.school}
+            onChange={(e) => set('student', { school: e.target.value, schoolOther: true })}
+          />
+        )}
       </>
     )
   } else if (step === 'subjects') {
     body = (
       <>
-        <StepTitle headingRef={heading} lead={level ? `The Year ${form.student.year} subjects you'd like help with.` : undefined}>Subjects</StepTitle>
+        <StepTitle headingRef={heading}>Subjects</StepTitle>
         <div className="field field--required">
           <span className="field__label">Subjects</span>
           <ChoiceSheet
@@ -480,10 +496,9 @@ export function ChecklistPage() {
     )
   } else if (step === 'topics') {
     const allAre = (cover) => form.subjects.length > 0 && form.subjects.every((s) => s.cover === cover)
-    const some = selectedSubjects(form).length
     body = (
       <>
-        <StepTitle headingRef={heading} lead="For each subject, what should the tutor cover?">What to cover</StepTitle>
+        <StepTitle headingRef={heading}>What to cover</StepTitle>
         <div className="checklist-cover-all" role="group" aria-label="Set every subject at once">
           <button
             type="button"
@@ -538,11 +553,6 @@ export function ChecklistPage() {
             )
           })}
         </ul>
-        {some > 0 && (
-          <p className="form-note">
-            Next you&rsquo;ll tick the topics for {some === 1 ? 'the subject' : `the ${some} subjects`} set to Some topics.
-          </p>
-        )}
       </>
     )
   } else if (checklistSubjectId(step) !== null) {
@@ -587,14 +597,11 @@ export function ChecklistPage() {
       <>
         <StepTitle headingRef={heading}>When and where</StepTitle>
         <div className="field field--required">
-          <span className="field__label" id="days-label">
-            Days you could usually come
-          </span>
           <div
             id="days"
             className="day-buttons"
             role="group"
-            aria-labelledby="days-label"
+            aria-label="Days"
             aria-describedby={errors.days ? 'days-error' : undefined}
             tabIndex={-1}
           >
@@ -622,7 +629,7 @@ export function ChecklistPage() {
             className="checklist-brackets"
             role="group"
             aria-labelledby="brackets-label"
-            aria-describedby={errors.brackets ? 'brackets-error' : 'brackets-hint'}
+            aria-describedby={errors.brackets ? 'brackets-error' : undefined}
             tabIndex={-1}
           >
             {BRACKETS.map((bracket) => (
@@ -639,11 +646,6 @@ export function ChecklistPage() {
             ))}
           </div>
           <FieldError id="brackets" message={errors.brackets} />
-          {!errors.brackets && (
-            <p className="form-note" id="brackets-hint">
-              Choose both if either works.
-            </p>
-          )}
         </div>
         <div className="field field--required">
           <span className="field__label">Where</span>
@@ -675,7 +677,7 @@ export function ChecklistPage() {
   } else if (step === 'review') {
     body = (
       <>
-        <StepTitle headingRef={heading} lead="Check your answers. Tap Edit to change anything.">Check and send</StepTitle>
+        <StepTitle headingRef={heading}>Check and send</StepTitle>
         <ChecklistReview form={form} catalog={catalog} onEdit={goTo} />
         {sendError && (
           <div className="form-error" role="alert">
@@ -738,7 +740,6 @@ function ChecklistShell({ children }) {
           </span>
           <div className="checklist-header__text">
             <h1>Topic checklist</h1>
-            <p>Tell us what you&rsquo;d like help with. It takes about 3 minutes.</p>
           </div>
         </div>
       </header>

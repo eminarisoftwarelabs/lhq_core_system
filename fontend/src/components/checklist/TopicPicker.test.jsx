@@ -53,7 +53,8 @@ describe('TopicPicker', () => {
 
   it('is a flat tick list for a subject without chapters', () => {
     render(<Harness subject={PHYSICS} />)
-    expect(screen.getByText('Tick the topics you want.')).toBeInTheDocument()
+    // No instructions: the tick list speaks for itself.
+    expect(screen.queryByText(/Tick the topics|Tap a chapter/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Forces' }))
     expect(entry().topics).toEqual([311])
   })

@@ -78,6 +78,9 @@ describe('ChecklistPage', { timeout: 20000 }, () => {
     expect(screen.queryByRole('button', { name: /^Back/ })).not.toBeInTheDocument()
     await fillParent()
 
+    // No subtitles or instructions under the headings.
+    expect(document.querySelector('.checklist-step__lead')).toBeNull()
+    expect(screen.queryByText(/It takes about 3 minutes/)).not.toBeInTheDocument()
     expect(progress()).toHaveTextContent('Step 2 of 6 · Student')
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
     await waitFor(() => expect(heading()).toHaveFocus())
@@ -101,6 +104,7 @@ describe('ChecklistPage', { timeout: 20000 }, () => {
     cover('Mathematics', 'Some topics')
     cover('Physics', 'Whole course')
     cover('Accounting', 'Not sure yet')
+    expect(screen.queryByText(/For each subject|Next you.ll tick/)).not.toBeInTheDocument()
     next()
 
     // Only Maths (Some topics) gets a checklist screen, still step 4.
@@ -113,6 +117,9 @@ describe('ChecklistPage', { timeout: 20000 }, () => {
     next()
 
     expect(progress()).toHaveTextContent('Step 5 of 6 · When and where')
+    // The day row has no visible caption, but screen readers still hear "Days".
+    expect(screen.getByRole('group', { name: 'Days' })).toBeInTheDocument()
+    expect(screen.queryByText(/Days you could/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
     fireEvent.click(screen.getByRole('button', { name: 'Wednesday' }))
     const afternoon = screen.getByRole('button', { name: /^Afternoon/ })
@@ -284,6 +291,50 @@ describe('ChecklistPage', { timeout: 20000 }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Change Physics topics' }))
     expect(heading()).toHaveTextContent('Physics (1 of 1)')
+  })
+
+  it('picks the school from the Cambridge list, or types it after Other school', async () => {
+    renderPage()
+    await fillParent()
+    type(/Student's name/, 'Thoko Phiri')
+    pick('Year', 'Year 10')
+
+    // A listed school: shown with its town, no name box.
+    fireEvent.click(screen.getByRole('button', { name: /^School:/ }))
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /^Kamuzu Academy/ })).toHaveTextContent('Kasungu')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Kamuzu Academy/ }))
+    expect(screen.getByRole('button', { name: 'School: Kamuzu Academy' })).toBeInTheDocument()
+    expect(screen.queryByLabelText("School's name")).not.toBeInTheDocument()
+    // Only schools in and around Lilongwe are offered.
+    fireEvent.click(screen.getByRole('button', { name: /^School:/ }))
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /^Hillview/ })).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+
+    // Not in the list: Other school opens a name box.
+    pick('School', 'Other school')
+    expect(screen.getByRole('button', { name: 'School: Other school' })).toBeInTheDocument()
+    expect(screen.getByLabelText("School's name")).toHaveValue('')
+    type("School's name", 'Chipembere Secondary')
+    // Picking Other again keeps what was typed.
+    pick('School', 'Other school')
+    expect(screen.getByLabelText("School's name")).toHaveValue('Chipembere Secondary')
+    next()
+
+    pick('Subjects', 'Physics')
+    next()
+    cover('Physics', 'Whole course')
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Morning/ }))
+    pick('Where', 'Either is fine')
+    next()
+
+    expect(screen.getByRole('region', { name: 'Student' })).toHaveTextContent('SchoolChipembere Secondary')
+    vi.setSystemTime(new Date(2026, 11, 2, 9, 3))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    await screen.findByText(/Thank you\. LHQ will contact you shortly/)
+    expect(mockSubmit.mock.calls[0][0].school).toBe('Chipembere Secondary')
+    expect(mockSubmit.mock.calls[0][0]).not.toHaveProperty('schoolOther')
   })
 
   it('offers the Primary subjects for Year 5', async () => {

@@ -61,7 +61,7 @@ export const MIN_FILL_MS = 5000
 export function blankChecklist() {
   return {
     parent: { name: '', phone: '', relationship: '', email: '' },
-    student: { name: '', year: null, exam: '', school: '' },
+    student: { name: '', year: null, exam: '', school: '', schoolOther: false },
     subjects: [],
     days: [],
     brackets: [],

@@ -69,9 +69,6 @@ export function TopicPicker({ subject, entry, onChange, errorId }) {
             </span>
             {anyExtended && <span>E = Extended only</span>}
           </div>
-          <p className="form-note">
-            {chaptered ? 'Tap a chapter to see its topics, then tick the ones you want.' : 'Tick the topics you want.'}
-          </p>
           <div className="topic-picker__list">
             {groups.map((group) => {
               if (!group.chapter) return group.topics.map(topicButton)

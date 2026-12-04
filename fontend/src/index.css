@@ -117,7 +117,7 @@
   --form-danger: #a4271a;
   --form-logo-plate: transparent;
   --font-form-body: 'Source Sans 3', 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
-  --font-form-display: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Noto Serif', serif;
+  --font-form-display: 'Public Sans', 'Source Sans 3', system-ui, sans-serif;
 
   --font-primary:
     'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -6998,8 +6998,8 @@ fieldset.teaching-form__fields {
 .checklist-page h2,
 .checklist-page h3 {
   font-family: var(--font-form-display);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
 
 .checklist-page button {
@@ -7046,13 +7046,6 @@ fieldset.teaching-form__fields {
   color: var(--text-primary);
   font-size: 19px;
   line-height: 1.2;
-}
-
-.checklist-header p {
-  margin: 2px 0 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.35;
 }
 
 .checklist-main {
@@ -7195,7 +7188,7 @@ fieldset.teaching-form__fields {
   margin: 0;
   font-family: var(--font-form-display);
   font-size: 19px;
-  font-weight: 600;
+  font-weight: 300;
 }
 
 .checklist-subject__name small,
@@ -7680,12 +7673,6 @@ button.choice-field:focus-visible {
   outline: none;
 }
 
-.checklist-step__lead {
-  margin: calc(-1 * var(--space-2)) 0 0;
-  color: var(--text-secondary);
-  font-size: 17px;
-}
-
 .checklist-step__count {
   color: var(--text-secondary);
   font-weight: 400;
@@ -7801,7 +7788,7 @@ button.choice-field:focus-visible {
   margin: 0;
   font-family: var(--font-form-display);
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 300;
 }
 
 .checklist-cover__name small {
